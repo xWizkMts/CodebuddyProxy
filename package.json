@@ -1,0 +1,46 @@
+{
+  "name": "codebuddy-proxy",
+  "version": "1.0.0",
+  "description": "Lightweight CodeBuddy OAuth and AI Proxy Gateway",
+  "main": "src/server.js",
+  "bin": {
+    "cbdprx": "bin/cbdprx.js"
+  },
+  "files": [
+    "bin/",
+    "src/config.js",
+    "src/executor.js",
+    "src/oauth.js",
+    "src/server.js",
+    "src/storage.js",
+    "src/translator.js",
+    "src/usage.js",
+    "public/",
+    "README.md"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "start": "node bin/cbdprx.js",
+    "dev": "node --watch bin/cbdprx.js",
+    "test": "node --test tests/*.test.js",
+    "prepublishOnly": "npm test"
+  },
+  "keywords": [
+    "codebuddy",
+    "proxy",
+    "oauth",
+    "openai",
+    "anthropic",
+    "claude-code",
+    "cli"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.3.0"
+  }
+}

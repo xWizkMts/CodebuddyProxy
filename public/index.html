@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CodeBuddy Global Proxy & OAuth</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --card-border: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --code-bg: #090d16;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px 16px;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--card-border);
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo h1 {
+      font-size: 22px;
+      font-weight: 700;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .badge-success { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .badge-danger { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .badge-info { background: rgba(37, 99, 235, 0.2); color: #60a5fa; border: 1px solid rgba(37, 99, 235, 0.4); }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .card h2 {
+      font-size: 17px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s;
+      text-decoration: none;
+    }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-danger { background: #dc2626; color: white; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-secondary { background: #334155; color: white; }
+    .btn-secondary:hover { background: #475569; }
+    .quota-item {
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-top: 10px;
+    }
+    .quota-header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      font-size: 14px;
+    }
+    .progress-bar {
+      height: 8px;
+      background: #334155;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--primary);
+      transition: width 0.3s ease;
+    }
+    .code-block {
+      background: var(--code-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: monospace;
+      font-size: 13px;
+      overflow-x: auto;
+      margin-top: 8px;
+      color: #38bdf8;
+    }
+    .chat-box {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .chat-input {
+      display: flex;
+      gap: 8px;
+    }
+    input, select, textarea {
+      background: var(--code-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 8px 12px;
+      font-size: 14px;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+    .chat-output {
+      background: var(--code-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 12px;
+      min-height: 80px;
+      font-size: 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #e2e8f0;
+    }
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-radius: 50%;
+      border-top-color: white;
+      animation: spin 0.8s linear infinite;
+      display: inline-block;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">
+        <h1>CodeBuddy Global Proxy</h1>
+        <span class="badge badge-info">www.codebuddy.ai</span>
+      </div>
+      <div id="authStatusBadge">
+        <span class="badge badge-danger">● Chưa đăng nhập</span>
+      </div>
+    </header>
+
+    <!-- Khối xác thực OAuth -->
+    <div class="card">
+      <h2>🔐 Xác thực OAuth CodeBuddy Global</h2>
+      <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 16px;">
+        Đăng nhập tài khoản CodeBuddy Global thông qua giao thức trình duyệt OAuth. Token được lưu trữ cục bộ và tự động làm mới.
+      </p>
+
+      <div id="loggedOutSection">
+        <button id="startAuthBtn" class="btn btn-primary" onclick="startOAuth()">
+          🔑 Đăng nhập bằng CodeBuddy (OAuth)
+        </button>
+
+        <div id="pollingSection" class="hidden" style="margin-top: 16px; padding: 16px; background: rgba(37, 99, 235, 0.1); border: 1px solid rgba(37, 99, 235, 0.3); border-radius: 8px;">
+          <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
+            <div class="spinner"></div>
+            <span id="pollingStatusText" style="font-weight: 500;">Đang khởi tạo phiên xác thực...</span>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <a id="authLinkBtn" href="#" target="_blank" class="btn btn-primary">
+              🌐 Mở trang đăng nhập CodeBuddy
+            </a>
+            <button class="btn btn-secondary" onclick="cancelOAuth()">Hủy</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="loggedInSection" class="hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+          <div>
+            <div style="color: #34d399; font-weight: 600; margin-bottom: 4px;">✓ Đã xác thực thành công</div>
+            <div id="tokenExpiryText" style="font-size: 13px; color: var(--text-muted);">Hết hạn lúc: --</div>
+          </div>
+          <div style="display: flex; gap: 10px;">
+            <button class="btn btn-secondary" onclick="loadUsage()">🔄 Cập nhật hạn mức</button>
+            <button class="btn btn-danger" onclick="logout()">🚪 Đăng xuất</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Khối hiển thị hạn mức tài nguyên -->
+    <div id="usageCard" class="card hidden">
+      <h2>📊 Hạn mức & Gói tài nguyên</h2>
+      <div id="planInfo" style="font-size: 14px; color: var(--text-muted); margin-bottom: 12px;">Gói cước: --</div>
+      <div id="quotasContainer"></div>
+    </div>
+
+    <!-- Khối hướng dẫn tích hợp -->
+    <div class="card">
+      <h2>⚙️ Cấu hình Proxy Client</h2>
+      <p style="color: var(--text-muted); font-size: 14px;">
+        Sử dụng cổng proxy này cho Claude Code, Cursor, Cline, OpenCode, Aider hoặc các SDK AI:
+      </p>
+
+      <div style="margin-top: 12px;">
+        <div style="font-size: 13px; color: var(--text-muted);">OpenAI-compatible Endpoint:</div>
+        <div class="code-block" id="openaiEndpoint">http://localhost:8088/v1</div>
+      </div>
+
+      <div style="margin-top: 12px;">
+        <div style="font-size: 13px; color: var(--text-muted);">Anthropic-compatible Endpoint:</div>
+        <div class="code-block" id="anthropicEndpoint">http://localhost:8088/v1</div>
+      </div>
+
+      <div style="margin-top: 14px;">
+        <div style="font-size: 13px; font-weight: 600; margin-bottom: 6px;">Ví dụ sử dụng với Claude Code:</div>
+        <div class="code-block">export ANTHROPIC_BASE_URL="http://localhost:8088/v1"
+export ANTHROPIC_API_KEY="sk-codebuddy"
+claude</div>
+      </div>
+    </div>
+
+    <!-- Khối kiểm tra trực tiếp -->
+    <div class="card">
+      <h2>🧪 Thử nghiệm Chat trực tiếp</h2>
+      <div class="chat-box">
+        <div style="display: flex; gap: 10px;">
+          <select id="modelSelector" style="min-width: 180px;"></select>
+          <input type="text" id="promptInput" style="flex: 1;" placeholder="Nhập câu hỏi thử nghiệm..." value="Xin chào, bạn là mô hình nào?">
+          <button id="sendBtn" class="btn btn-primary" onclick="testChat()">Gửi thử</button>
+        </div>
+        <div id="chatOutput" class="chat-output">Kết quả phản hồi từ mô hình sẽ hiển thị tại đây...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let pollTimer = null;
+    const currentOrigin = window.location.origin;
+
+    document.getElementById("openaiEndpoint").innerText = `${currentOrigin}/v1`;
+    document.getElementById("anthropicEndpoint").innerText = `${currentOrigin}/v1`;
+
+    // Tải thông tin trạng thái ban đầu của hệ thống
+    async function loadStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+
+        const badge = document.getElementById("authStatusBadge");
+        const loggedInSec = document.getElementById("loggedInSection");
+        const loggedOutSec = document.getElementById("loggedOutSection");
+        const usageCard = document.getElementById("usageCard");
+
+        if (data.authenticated) {
+          badge.innerHTML = '<span class="badge badge-success">● Đã kết nối</span>';
+          loggedInSec.classList.remove("hidden");
+          loggedOutSec.classList.add("hidden");
+          usageCard.classList.remove("hidden");
+          if (data.expiresAt) {
+            document.getElementById("tokenExpiryText").innerText = "Hết hạn: " + new Date(data.expiresAt).toLocaleString("vi-VN");
+          }
+          loadUsage();
+        } else {
+          badge.innerHTML = '<span class="badge badge-danger">● Chưa đăng nhập</span>';
+          loggedInSec.classList.add("hidden");
+          loggedOutSec.classList.remove("hidden");
+          usageCard.classList.add("hidden");
+        }
+
+        const selector = document.getElementById("modelSelector");
+        selector.innerHTML = "";
+        (data.models || []).forEach(m => {
+          const opt = document.createElement("option");
+          opt.value = m.id;
+          opt.innerText = m.name + " (" + m.id + ")";
+          selector.appendChild(opt);
+        });
+      } catch (err) {
+        console.error("Lỗi tải trạng thái:", err);
+      }
+    }
+
+    // Bắt đầu quy trình xác thực OAuth
+    async function startOAuth() {
+      const pollingSec = document.getElementById("pollingSection");
+      const statusText = document.getElementById("pollingStatusText");
+      const startBtn = document.getElementById("startAuthBtn");
+
+      startBtn.classList.add("hidden");
+      pollingSec.classList.remove("hidden");
+      statusText.innerText = "Đang kết nối tới máy chủ CodeBuddy...";
+
+      try {
+        const res = await fetch("/api/oauth/start", { method: "POST" });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+
+        statusText.innerText = "Đang chờ ủy quyền từ trình duyệt...";
+        const authBtn = document.getElementById("authLinkBtn");
+        authBtn.href = data.authUrl;
+        window.open(data.authUrl, "_blank");
+
+        startPolling(data.state, data.pollInterval || 3000);
+      } catch (err) {
+        alert("Lỗi khởi tạo OAuth: " + err.message);
+        cancelOAuth();
+      }
+    }
+
+    // Theo dõi trạng thái hoàn tất cấp quyền OAuth
+    function startPolling(state, interval) {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        try {
+          const res = await fetch("/api/oauth/poll", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ state })
+          });
+          const data = await res.json();
+
+          if (data.success) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+            document.getElementById("pollingSection").classList.add("hidden");
+            document.getElementById("startAuthBtn").classList.remove("hidden");
+            loadStatus();
+          } else if (!data.pending) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+            alert("Xác thực thất bại: " + (data.error || "Không thể lấy token"));
+            cancelOAuth();
+          }
+        } catch (err) {
+          console.error("Lỗi kiểm tra token:", err);
+        }
+      }, interval);
+    }
+
+    // Hủy bỏ phiên kiểm tra OAuth
+    function cancelOAuth() {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      document.getElementById("pollingSection").classList.add("hidden");
+      document.getElementById("startAuthBtn").classList.remove("hidden");
+    }
+
+    // Đăng xuất và xóa thông tin xác thực
+    async function logout() {
+      if (!confirm("Bạn có chắc chắn muốn đăng xuất?")) return;
+      await fetch("/api/logout", { method: "POST" });
+      loadStatus();
+    }
+
+    // Tra cứu và hiển thị hạn mức tài nguyên
+    async function loadUsage() {
+      try {
+        const res = await fetch("/api/usage");
+        const data = await res.json();
+        if (!data.success) return;
+
+        document.getElementById("planInfo").innerText = "Gói cước: " + (data.plan || "CodeBuddy");
+        const container = document.getElementById("quotasContainer");
+        container.innerHTML = "";
+
+        (data.quotas || []).forEach(q => {
+          const item = document.createElement("div");
+          item.className = "quota-item";
+          const resetStr = q.resetAt ? " (Làm mới: " + new Date(q.resetAt).toLocaleDateString("vi-VN") + ")" : "";
+          item.innerHTML = `
+            <div class="quota-header">
+              <span><strong>${q.name}</strong>${resetStr}</span>
+              <span>Đã dùng: ${q.used.toFixed(2)} / ${q.total.toFixed(2)} (${q.percentage}%)</span>
+            </div>
+            <div class="progress-bar">
+              <div class="progress-fill" style="width: ${q.percentage}%;"></div>
+            </div>
+          `;
+          container.appendChild(item);
+        });
+      } catch (err) {
+        console.error("Lỗi kiểm tra quota:", err);
+      }
+    }
+
+    // Gửi yêu cầu thử nghiệm tới proxy
+    async function testChat() {
+      const output = document.getElementById("chatOutput");
+      const prompt = document.getElementById("promptInput").value.trim();
+      const model = document.getElementById("modelSelector").value;
+      const sendBtn = document.getElementById("sendBtn");
+
+      if (!prompt) return;
+      output.innerText = "Đang gửi yêu cầu và nhận luồng dữ liệu phản hồi...";
+      sendBtn.disabled = true;
+
+      try {
+        const res = await fetch("/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model,
+            messages: [{ role: "user", content: prompt }],
+            stream: true
+          })
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          output.innerText = "Lỗi (" + res.status + "): " + (err.error?.message || JSON.stringify(err));
+          return;
+        }
+
+        output.innerText = "";
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed || !trimmed.startsWith("data:")) continue;
+            const dataStr = trimmed.slice(5).trim();
+            if (dataStr === "[DONE]") continue;
+            try {
+              const chunk = JSON.parse(dataStr);
+              const text = chunk.choices?.[0]?.delta?.content;
+              if (text) {
+                output.innerText += text;
+              }
+            } catch {}
+          }
+        }
+      } catch (err) {
+        output.innerText = "Lỗi kết nối: " + err.message;
+      } finally {
+        sendBtn.disabled = false;
+      }
+    }
+
+    loadStatus();
+  </script>
+</body>
+</html>
