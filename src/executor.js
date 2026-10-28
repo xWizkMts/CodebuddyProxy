@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { CODEBUDDY_GLOBAL } from "./config.js";
 import { getValidAccessToken, refreshOAuthToken } from "./oauth.js";
+import { logInfo, logWarn, shorten } from "./logger.js";
 
 // Tạo chuỗi UUID v5 chuẩn RFC-4122 dựa trên khóa phiên làm việc
 function stableUuidFrom(key) {
@@ -140,6 +141,108 @@ export function transformCodeBuddyRequest(body) {
   return transformed;
 }
 
+// Mã lỗi CodeBuddy báo mô hình đang bận hoặc phải xếp hàng chờ
+const BUSY_ERROR_CODES = new Set([6020, 6021, 6022]);
+const BUSY_MESSAGE_PATTERN = /模型繁忙|繁忙|繁忙度|排队|队列已满|当前使用人数过多|人数较多|负载较高|模型负载|model\s*(?:is\s*)?(?:currently\s*)?busy|server\s*busy|system\s*busy|queue\s*(?:is\s*)?full|too\s*many\s*(?:requests|users)|temporarily\s*unavailable|overloaded|please\s+try\s+again\s+later/i;
+const RETRYABLE_HTTP_STATUSES = new Set([500, 502, 503, 504, 529]);
+
+// Đọc số lần thử upstream tối đa từ biến môi trường
+function resolveMaxAttempts() {
+  const configured = Number(process.env.CODEBUDDY_MAX_ATTEMPTS);
+  if (Number.isFinite(configured) && configured >= 1) return Math.floor(configured);
+  return 4;
+}
+
+// Chờ trong khoảng thời gian chỉ định trước khi thử lại
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Trích xuất khung báo lỗi nằm trong một gói SSE của CodeBuddy
+export function extractSseErrorFrame(chunk) {
+  if (!chunk || typeof chunk !== "object") return null;
+  if (chunk.error) {
+    const error = typeof chunk.error === "string" ? { message: chunk.error } : chunk.error;
+    return {
+      code: error?.code ?? chunk.code,
+      msg: error?.message || error?.msg || chunk.msg,
+      displayMsg: error?.displayMsg || chunk.displayMsg,
+      displayTips: error?.displayTips || chunk.displayTips
+    };
+  }
+  const code = typeof chunk.code === "string" && /^\d+$/.test(chunk.code) ? Number(chunk.code) : chunk.code;
+  if (!chunk.choices && Number.isFinite(code) && code !== 0 && code !== 200) return chunk;
+  if (!chunk.choices && typeof chunk.msg === "string" && BUSY_MESSAGE_PATTERN.test(chunk.msg)) return chunk;
+  return null;
+}
+
+// Tìm khung lỗi trong đoạn văn bản SSE đã đọc trước
+function findErrorFrameInText(text) {
+  for (const rawLine of text.split("\n")) {
+    const line = rawLine.trim();
+    if (!line.startsWith("data:")) continue;
+    const dataStr = line.slice(5).trim();
+    if (!dataStr || dataStr === "[DONE]") continue;
+    try {
+      const frame = extractSseErrorFrame(JSON.parse(dataStr));
+      if (frame) return frame;
+    } catch {
+      // Dòng chưa hoàn chỉnh sẽ được xử lý ở lần đọc kế tiếp
+    }
+  }
+  return null;
+}
+
+// Dựng lại luồng phản hồi sau khi đã đọc trước gói dữ liệu đầu tiên
+function rebuildResponseStream(response, reader, firstRead) {
+  let pendingRead = firstRead;
+  const stream = new ReadableStream({
+    async pull(controller) {
+      const { done, value } = pendingRead ? await pendingRead : await reader.read();
+      pendingRead = null;
+      if (done) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(value);
+    },
+    cancel(reason) {
+      return reader.cancel(reason);
+    }
+  });
+  return new Response(stream, { status: response.status, statusText: response.statusText, headers: response.headers });
+}
+
+// Đọc trước luồng 200 OK để phát hiện lỗi mô hình bận trả trong thân SSE
+async function inspectResponseBody(response, timeoutMs = 8000) {
+  if (!response.body) return { response };
+
+  const reader = response.body.getReader();
+  const firstRead = reader.read();
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ timedOut: true }), timeoutMs);
+  });
+  const first = await Promise.race([firstRead, timeout]);
+  clearTimeout(timer);
+
+  if (first.timedOut) {
+    return { response: rebuildResponseStream(response, reader, firstRead) };
+  }
+
+  if (first.done) {
+    return { errorText: JSON.stringify({ msg: "CodeBuddy trả về luồng dữ liệu rỗng" }), errorStatus: 502 };
+  }
+
+  const frame = findErrorFrameInText(new TextDecoder().decode(first.value, { stream: true }));
+  if (frame) {
+    reader.cancel().catch(() => {});
+    return { errorText: JSON.stringify(frame), errorFrame: frame, errorStatus: 200 };
+  }
+
+  return { response: rebuildResponseStream(response, reader, firstRead) };
+}
+
 // Phân tích mã lỗi và diễn giải thông báo từ máy chủ CodeBuddy
 export function parseCodeBuddyError(status, bodyText) {
   if (bodyText) {
@@ -148,63 +251,171 @@ export function parseCodeBuddyError(status, bodyText) {
       const msg = data?.msg || data?.message || data?.error?.message || "";
       const displayMsg = data?.displayMsg?.en || data?.displayMsg?.zh || "";
       const displayTip = data?.displayTips?.en || data?.displayTips?.zh || "";
+      const rawCode = data?.code ?? data?.error?.code;
+      const code = typeof rawCode === "string" && /^\d+$/.test(rawCode) ? Number(rawCode) : rawCode;
 
-      if (data?.code === 6004 || /超出频率限制|frequency limit|限额/i.test(msg)) {
-        return { status: 429, message: msg || "CodeBuddy frequency limit (6004)" };
+      if (code === 6004 || /超出频率限制|frequency limit|限额/i.test(msg)) {
+        let resetsAtMs = null;
+        const match = /(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})(?:\s*UTC\+?([0-9:]+))?/i.exec(msg);
+        if (match) {
+          const tz = match[3]
+            ? (match[3].includes(":") ? (match[3].startsWith("+") ? match[3] : `+${match[3]}`) : `+${match[3].padStart(2, "0")}:00`)
+            : "+08:00";
+          const resetDate = new Date(`${match[1]}T${match[2]}${tz}`);
+          if (!Number.isNaN(resetDate.getTime())) resetsAtMs = resetDate.getTime();
+        }
+        return {
+          status: 429,
+          code: 6004,
+          retryable: false,
+          resetsAtMs,
+          retryAfterMs: resetsAtMs ? Math.max(0, resetsAtMs - Date.now()) : null,
+          message: msg || "CodeBuddy frequency limit (6004)"
+        };
       }
-      if (data?.code === 11128 && /conversation id missing/i.test(msg)) {
+      if (code === 11128 && /conversation id missing/i.test(msg)) {
         return {
           status: 400,
+          code,
+          retryable: false,
           message: `CodeBuddy channel verification failed (11128 "conversation id missing"). ${displayTip || msg}`
         };
       }
-      if (data?.code === 11140 || /restricted|unusual activity|异常行为/i.test(displayMsg)) {
+      if (code === 11140 || /restricted|unusual activity|异常行为/i.test(displayMsg)) {
         return {
           status: 403,
+          code: 11140,
+          retryable: false,
           message: `CodeBuddy (11140): ${displayMsg || "Your account has been restricted due to unusual activity"}. (${displayTip || "Please appeal or use a non-restricted account"})`
         };
       }
-      return { status, message: displayMsg ? `${msg}: ${displayMsg}` : (msg || `HTTP ${status}: ${bodyText}`) };
+      if (BUSY_ERROR_CODES.has(code) || BUSY_MESSAGE_PATTERN.test(`${msg} ${displayMsg}`)) {
+        return {
+          status: 529,
+          code,
+          retryable: true,
+          message: `CodeBuddy model is busy (${code || "queue"}): ${displayMsg || msg || "please retry shortly"}`
+        };
+      }
+      return {
+        status: status === 200 ? 502 : status,
+        code,
+        retryable: status === 200 ? true : RETRYABLE_HTTP_STATUSES.has(status),
+        message: displayMsg ? `${msg}: ${displayMsg}` : (msg || `HTTP ${status}: ${bodyText}`)
+      };
     } catch {}
   }
-  return { status, message: bodyText || `HTTP ${status}` };
+  const effectiveStatus = status === 200 ? 502 : status;
+  return { status: effectiveStatus, retryable: RETRYABLE_HTTP_STATUSES.has(effectiveStatus), message: bodyText || `HTTP ${status}` };
 }
 
-// Gửi yêu cầu HTTP đến máy chủ CodeBuddy kèm cơ chế thử lại khi token hết hạn
+// Xác định lỗi upstream có được phép thử lại hay không
+export function shouldRetryUpstream(status, parsed) {
+  if (parsed?.retryable === true) return true;
+  if (parsed?.retryable === false) return false;
+  return RETRYABLE_HTTP_STATUSES.has(status);
+}
+
+// Tính thời gian chờ trước lần thử lại kế tiếp theo cấp số nhân
+export function resolveRetryDelayMs(attempt, retryAfterMs = 0) {
+  if (Number.isFinite(retryAfterMs) && retryAfterMs > 0) return Math.min(retryAfterMs, 10000);
+  return Math.min(600 * 2 ** Math.max(0, attempt - 1), 5000);
+}
+
+// Gửi yêu cầu HTTP đến CodeBuddy, tự thử lại khi mô hình bận hoặc lỗi tạm thời
 export async function callCodeBuddyUpstream(openAIBody) {
+  const config = CODEBUDDY_GLOBAL;
+  const transformedBody = transformCodeBuddyRequest(openAIBody);
+  const headers = buildHeaders("", true, openAIBody);
+  const maxAttempts = resolveMaxAttempts();
+  const model = openAIBody?.model || config.defaultModel;
   let token = await getValidAccessToken();
+  let refreshed = false;
+  let lastResult = null;
+
   if (!token) {
     return { ok: false, status: 401, errorText: JSON.stringify({ msg: "Chưa đăng nhập tài khoản CodeBuddy Global" }) };
   }
 
-  const config = CODEBUDDY_GLOBAL;
-  const transformedBody = transformCodeBuddyRequest(openAIBody);
-  const headers = buildHeaders(token, true, openAIBody);
-
   const executeFetch = async (authToken) => {
     headers["Authorization"] = `Bearer ${authToken}`;
-    return await fetch(config.chatUrl, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(transformedBody)
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 120000);
+    try {
+      return await fetch(config.chatUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(transformedBody),
+        signal: controller.signal
+      });
+    } finally {
+      clearTimeout(timer);
+    }
   };
 
-  let response = await executeFetch(token);
-  if (response.status === 401) {
+  let attemptsMade = 0;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    attemptsMade = attempt;
+    const startedAt = Date.now();
     try {
-      const refreshed = await refreshOAuthToken();
-      token = refreshed.accessToken;
-      response = await executeFetch(token);
-    } catch {}
+      let response = await executeFetch(token);
+      if (response.status === 401 && !refreshed) {
+        refreshed = true;
+        try {
+          const next = await refreshOAuthToken();
+          token = next.accessToken;
+          response = await executeFetch(token);
+        } catch (err) {
+          logWarn("Upstream", `Làm mới token thất bại: ${err.message}`);
+        }
+      }
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        const parsed = parseCodeBuddyError(response.status, errorText);
+        lastResult = { ok: false, status: parsed.status, errorText, parsed };
+        logWarn("Upstream", `${model} · lần ${attempt}/${maxAttempts} · HTTP ${response.status} · ${shorten(parsed.message, 160)}`);
+      } else {
+        const inspected = await inspectResponseBody(response);
+        if (inspected.errorText) {
+          const parsed = parseCodeBuddyError(inspected.errorStatus || 200, inspected.errorText);
+          lastResult = { ok: false, status: parsed.status, errorText: inspected.errorText, parsed };
+          logWarn("Upstream", `${model} · lần ${attempt}/${maxAttempts} · lỗi trong luồng SSE · ${shorten(parsed.message, 160)}`);
+        } else {
+          logInfo("Upstream", `${model} · lần ${attempt}/${maxAttempts} · 200 OK · ${Date.now() - startedAt}ms`);
+          return { ok: true, response: inspected.response, attempts: attempt };
+        }
+      }
+    } catch (err) {
+      const timedOut = err?.name === "TimeoutError" || err?.name === "AbortError";
+      const message = timedOut ? "CodeBuddy không phản hồi sau 120 giây" : err.message;
+      const parsed = {
+        status: timedOut ? 504 : 502,
+        retryable: true,
+        message: `Không kết nối được CodeBuddy: ${message}`
+      };
+      lastResult = { ok: false, status: parsed.status, errorText: JSON.stringify({ msg: message }), parsed };
+      logWarn("Upstream", `${model} · lần ${attempt}/${maxAttempts} · ${message}`);
+    }
+
+    if (attempt >= maxAttempts || !shouldRetryUpstream(lastResult.status, lastResult.parsed)) break;
+    const delayMs = resolveRetryDelayMs(attempt, lastResult.parsed?.retryAfterMs);
+    logInfo("Upstream", `${model} · thử lại sau ${delayMs}ms`);
+    await sleep(delayMs);
   }
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    return { ok: false, status: response.status, errorText };
-  }
+  return { ...lastResult, ok: false, attempts: attemptsMade };
+}
 
-  return { ok: true, response };
+// Ánh xạ mã trạng thái lỗi sang loại lỗi chuẩn Anthropic
+export function mapAnthropicErrorType(status) {
+  if (status === 529 || status === 502 || status === 503 || status === 504) return "overloaded_error";
+  if (status === 429) return "rate_limit_error";
+  if (status === 401) return "authentication_error";
+  if (status === 403) return "permission_error";
+  if (status === 404) return "not_found_error";
+  if (status === 400 || status === 413 || status === 422) return "invalid_request_error";
+  return "api_error";
 }
 
 // Gom các mảnh SSE thành một gói dữ liệu phản hồi JSON hoàn chỉnh
@@ -235,6 +446,16 @@ export async function aggregateSseStream(responseStream, originalModel) {
 
       try {
         const chunk = JSON.parse(dataStr);
+        const errorFrame = extractSseErrorFrame(chunk);
+        if (errorFrame) {
+          const parsed = parseCodeBuddyError(200, JSON.stringify(errorFrame));
+          logWarn("Aggregate", `Lỗi trong luồng SSE: ${shorten(parsed.message)}`);
+          const error = new Error(parsed.message);
+          error.status = parsed.status;
+          error.retryable = parsed.retryable;
+          error.resetsAtMs = parsed.resetsAtMs;
+          throw error;
+        }
         if (chunk.id) completionId = chunk.id;
         if (chunk.created) created = chunk.created;
         if (chunk.usage) usage = chunk.usage;
@@ -260,7 +481,9 @@ export async function aggregateSseStream(responseStream, originalModel) {
             }
           }
         }
-      } catch {}
+      } catch (err) {
+        if (err?.status) throw err;
+      }
     }
   }
 
@@ -294,14 +517,25 @@ export async function aggregateSseStream(responseStream, originalModel) {
 export async function executeChatProxy(req, res, clientWantsStream, requestedBody) {
   const upstream = await callCodeBuddyUpstream(requestedBody);
   if (!upstream.ok) {
-    const parsed = parseCodeBuddyError(upstream.status, upstream.errorText);
-    return res.status(parsed.status).json({
-      error: { message: parsed.message, type: "upstream_error", code: parsed.status }
+    const parsed = upstream.parsed || parseCodeBuddyError(upstream.status, upstream.errorText);
+    res.status(parsed.status);
+    res.setHeader("x-should-retry", parsed.retryable ? "true" : "false");
+    if (parsed.retryAfterMs) {
+      res.setHeader("Retry-After", String(Math.max(1, Math.ceil(parsed.retryAfterMs / 1000))));
+    }
+    logWarn("Proxy", `OpenAI ${req.path} · HTTP ${parsed.status} · ${shorten(parsed.message, 160)}`);
+    return res.json({
+      error: {
+        message: parsed.message,
+        type: parsed.status === 529 ? "server_error" : "upstream_error",
+        code: parsed.code || parsed.status
+      }
     });
   }
 
   const response = upstream.response;
   if (!response.body) {
+    res.setHeader("x-should-retry", "true");
     return res.status(502).json({ error: { message: "Không nhận được luồng dữ liệu từ CodeBuddy", type: "bad_gateway" } });
   }
 
@@ -322,7 +556,7 @@ export async function executeChatProxy(req, res, clientWantsStream, requestedBod
         res.write(value);
       }
     } catch (err) {
-      console.warn("[Proxy] Ngắt kết nối truyền dữ liệu stream:", err.message);
+      logWarn("Proxy", `Ngắt kết nối truyền dữ liệu stream: ${err.message}`);
     } finally {
       res.end();
     }
@@ -331,7 +565,20 @@ export async function executeChatProxy(req, res, clientWantsStream, requestedBod
       const jsonResponse = await aggregateSseStream(response.body, requestedBody.model || "glm-5.2");
       res.json(jsonResponse);
     } catch (err) {
-      res.status(500).json({ error: { message: `Lỗi tổng hợp phản hồi: ${err.message}`, type: "aggregation_error" } });
+      const status = err?.status || 502;
+      logWarn("Proxy", `Tổng hợp phản hồi thất bại · HTTP ${status} · ${shorten(err.message, 160)}`);
+      res.status(status);
+      res.setHeader("x-should-retry", err?.retryable === true ? "true" : "false");
+      if (err?.resetsAtMs) {
+        res.setHeader("Retry-After", String(Math.max(1, Math.ceil((err.resetsAtMs - Date.now()) / 1000))));
+      }
+      res.json({
+        error: {
+          message: `Lỗi tổng hợp phản hồi: ${err.message}`,
+          type: status === 529 ? "server_error" : "aggregation_error",
+          code: status
+        }
+      });
     }
   }
 }

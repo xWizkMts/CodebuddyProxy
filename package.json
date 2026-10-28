@@ -10,6 +10,7 @@
     "bin/",
     "src/config.js",
     "src/executor.js",
+    "src/logger.js",
     "src/oauth.js",
     "src/server.js",
     "src/storage.js",

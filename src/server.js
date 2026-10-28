@@ -6,7 +6,8 @@ import { PORT, HOST, CODEBUDDY_GLOBAL } from "./config.js";
 import { getAuth, clearAuth } from "./storage.js";
 import { requestOAuthState, pollOAuthToken } from "./oauth.js";
 import { fetchCodeBuddyUsage } from "./usage.js";
-import { executeChatProxy, callCodeBuddyUpstream, aggregateSseStream, parseCodeBuddyError } from "./executor.js";
+import { executeChatProxy, callCodeBuddyUpstream, aggregateSseStream, parseCodeBuddyError, mapAnthropicErrorType } from "./executor.js";
+import { logInfo, logWarn, shorten } from "./logger.js";
 import {
   translateClaudeToOpenAI,
   translateOpenAIToClaudeJson,
@@ -30,6 +31,57 @@ app.use((req, res, next) => {
 });
 
 app.use(express.static(path.join(__dirname, "..", "public")));
+
+// Tóm tắt yêu cầu để ghi log mà không lộ nội dung hội thoại
+function summarizeRequestBody(body) {
+  if (!body || typeof body !== "object") return "";
+  const parts = [];
+  if (body.model) parts.push(`model=${body.model}`);
+  if (Array.isArray(body.messages)) parts.push(`messages=${body.messages.length}`);
+  if (Array.isArray(body.tools)) parts.push(`tools=${body.tools.length}`);
+  if (body.stream) parts.push("stream");
+  return parts.join(" ");
+}
+
+// Ghi log tóm tắt cho các yêu cầu và phản hồi thuộc API proxy
+app.use((req, res, next) => {
+  if (!/^\/(?:v1|models)(?:\/|$)/.test(req.path)) return next();
+  const startedAt = Date.now();
+  const summary = summarizeRequestBody(req.body);
+  logInfo("Request", `${req.method} ${req.path}${summary ? ` · ${summary}` : ""}`);
+  res.on("finish", () => {
+    logInfo("Response", `${req.method} ${req.path} · ${res.statusCode} · ${Date.now() - startedAt}ms`);
+  });
+  next();
+});
+
+// Gắn các header gợi ý thời điểm thử lại cho phản hồi lỗi
+function applyRetryHeaders(res, status, parsed) {
+  const retryable = parsed?.retryable === true ||
+    (parsed?.retryable !== false && [500, 502, 503, 504, 529].includes(status));
+  res.setHeader("x-should-retry", retryable ? "true" : "false");
+
+  let retryAfterMs = parsed?.retryAfterMs;
+  if (!retryAfterMs && parsed?.resetsAtMs) retryAfterMs = parsed.resetsAtMs - Date.now();
+  if (!retryAfterMs && status === 529) retryAfterMs = 2000;
+  if (retryAfterMs > 0) {
+    res.setHeader("Retry-After", String(Math.max(1, Math.ceil(retryAfterMs / 1000))));
+  }
+  if (parsed?.resetsAtMs) {
+    res.setHeader("anthropic-ratelimit-unified-reset", String(Math.ceil(parsed.resetsAtMs / 1000)));
+  }
+}
+
+// Gửi phản hồi lỗi đúng định dạng Anthropic cho Claude Code
+function sendAnthropicError(res, status, parsed) {
+  const message = parsed?.message || `HTTP ${status}`;
+  applyRetryHeaders(res, status, parsed);
+  logWarn("Proxy", `${status} ${mapAnthropicErrorType(status)} · ${shorten(message, 200)}`);
+  res.status(status).json({
+    type: "error",
+    error: { type: mapAnthropicErrorType(status), message }
+  });
+}
 
 // Lấy thông tin trạng thái hoạt động của hệ thống
 app.get("/health", (req, res) => {
@@ -142,18 +194,15 @@ app.post("/v1/messages", async (req, res) => {
 
   const upstream = await callCodeBuddyUpstream(openAIBody);
   if (!upstream.ok) {
-    const parsed = parseCodeBuddyError(upstream.status, upstream.errorText);
-    return res.status(parsed.status).json({
-      type: "error",
-      error: { type: "api_error", message: parsed.message }
-    });
+    const parsed = upstream.parsed || parseCodeBuddyError(upstream.status, upstream.errorText);
+    return sendAnthropicError(res, parsed.status, parsed);
   }
 
   const response = upstream.response;
   if (!response.body) {
-    return res.status(502).json({
-      type: "error",
-      error: { type: "api_error", message: "Không nhận được dữ liệu phản hồi từ máy chủ" }
+    return sendAnthropicError(res, 502, {
+      retryable: true,
+      message: "Không nhận được dữ liệu phản hồi từ máy chủ CodeBuddy"
     });
   }
 
@@ -165,9 +214,11 @@ app.post("/v1/messages", async (req, res) => {
       const claudeJson = translateOpenAIToClaudeJson(openAIJson, requestedModel);
       res.json(claudeJson);
     } catch (err) {
-      res.status(500).json({
-        type: "error",
-        error: { type: "api_error", message: `Lỗi xử lý phản hồi: ${err.message}` }
+      const status = err?.status || 502;
+      return sendAnthropicError(res, status, {
+        retryable: err?.retryable === true,
+        resetsAtMs: err?.resetsAtMs,
+        message: err?.status ? err.message : `Lỗi xử lý phản hồi: ${err.message}`
       });
     }
   }
@@ -179,6 +230,7 @@ const server = app.listen(PORT, HOST, () => {
   console.log(`[CodeBuddy Proxy] Giao diện đăng nhập OAuth: http://localhost:${PORT}`);
   console.log(`[CodeBuddy Proxy] OpenAI Endpoint: http://localhost:${PORT}/v1/chat/completions`);
   console.log(`[CodeBuddy Proxy] Anthropic Endpoint: http://localhost:${PORT}/v1/messages`);
+  console.log("[CodeBuddy Proxy] Nhật ký yêu cầu đang bật (đặt CODEBUDDY_LOG=0 để tắt)");
 });
 
 // Báo lỗi rõ ràng khi không thể mở cổng máy chủ

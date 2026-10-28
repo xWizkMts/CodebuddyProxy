@@ -4,7 +4,12 @@ import {
   withConversationHeaders,
   buildHeaders,
   transformCodeBuddyRequest,
-  parseCodeBuddyError
+  parseCodeBuddyError,
+  extractSseErrorFrame,
+  shouldRetryUpstream,
+  resolveRetryDelayMs,
+  aggregateSseStream,
+  mapAnthropicErrorType
 } from "../src/executor.js";
 
 // Kiểm tra việc tạo header định danh hội thoại cho CodeBuddy Global
@@ -68,6 +73,7 @@ test("Chuẩn hóa định dạng request cho CodeBuddy Global", () => {
 test("Phân tích đúng các mã lỗi đặc thù của CodeBuddy", () => {
   const rateLimitErr = parseCodeBuddyError(400, JSON.stringify({ code: 6004, msg: "超出频率限制" }));
   assert.strictEqual(rateLimitErr.status, 429);
+  assert.strictEqual(rateLimitErr.retryable, false);
 
   const convErr = parseCodeBuddyError(400, JSON.stringify({ code: 11128, msg: "conversation id missing" }));
   assert.strictEqual(convErr.status, 400);
@@ -76,6 +82,79 @@ test("Phân tích đúng các mã lỗi đặc thù của CodeBuddy", () => {
   const restrictedErr = parseCodeBuddyError(403, JSON.stringify({ code: 11140, displayMsg: { en: "Your account has been restricted" } }));
   assert.strictEqual(restrictedErr.status, 403);
   assert.ok(restrictedErr.message.includes("11140"));
+});
+
+// Kiểm tra lỗi mô hình bận được quy về 529 và cho phép thử lại
+test("Lỗi mô hình bận của CodeBuddy được quy về 529", () => {
+  for (const code of [6020, 6021, 6022]) {
+    const parsed = parseCodeBuddyError(400, JSON.stringify({ code, msg: "系统繁忙，请稍后重试" }));
+    assert.strictEqual(parsed.status, 529);
+    assert.strictEqual(parsed.retryable, true);
+    assert.strictEqual(parsed.code, code);
+  }
+
+  const byText = parseCodeBuddyError(400, JSON.stringify({ code: 11101, msg: "The model is busy, please retry later" }));
+  assert.strictEqual(byText.status, 529);
+  assert.strictEqual(byText.retryable, true);
+
+  const queueFull = extractSseErrorFrame({ code: 6021, msg: "queue is full" });
+  assert.ok(queueFull);
+  assert.strictEqual(parseCodeBuddyError(200, JSON.stringify(queueFull)).status, 529);
+});
+
+// Kiểm tra lỗi 6004 trích xuất thời điểm đặt lại hạn mức
+test("Lỗi 6004 trích xuất thời điểm đặt lại hạn mức", () => {
+  const parsed = parseCodeBuddyError(400, JSON.stringify({
+    code: 6004,
+    msg: "超出频率限制，请于 2026-10-26 14:30:00 UTC+8 后再试"
+  }));
+  assert.strictEqual(parsed.status, 429);
+  assert.strictEqual(parsed.retryable, false);
+  assert.strictEqual(parsed.resetsAtMs, Date.parse("2026-10-26T14:30:00+08:00"));
+  assert.ok(Number.isFinite(parsed.retryAfterMs));
+});
+
+// Kiểm tra nhận diện khung lỗi nằm trong luồng SSE
+test("Nhận diện khung lỗi trong luồng SSE", () => {
+  assert.strictEqual(extractSseErrorFrame({ choices: [{ delta: { content: "ok" } }] }), null);
+  assert.strictEqual(extractSseErrorFrame({ code: 0, msg: "success" }), null);
+
+  const errorFrame = extractSseErrorFrame({ error: { code: 6022, message: "模型繁忙" } });
+  assert.strictEqual(errorFrame.code, 6022);
+  assert.strictEqual(errorFrame.msg, "模型繁忙");
+});
+
+// Kiểm tra quyết định thử lại và thời gian chờ động
+test("Quyết định thử lại và thời gian chờ động", () => {
+  assert.strictEqual(shouldRetryUpstream(529, { retryable: true }), true);
+  assert.strictEqual(shouldRetryUpstream(429, { retryable: false }), false);
+  assert.strictEqual(shouldRetryUpstream(503, undefined), true);
+  assert.strictEqual(shouldRetryUpstream(400, undefined), false);
+
+  assert.strictEqual(resolveRetryDelayMs(1), 600);
+  assert.strictEqual(resolveRetryDelayMs(2), 1200);
+  assert.strictEqual(resolveRetryDelayMs(10), 5000);
+  assert.strictEqual(resolveRetryDelayMs(1, 3000), 3000);
+  assert.strictEqual(resolveRetryDelayMs(1, 60000), 10000);
+
+  assert.strictEqual(mapAnthropicErrorType(529), "overloaded_error");
+  assert.strictEqual(mapAnthropicErrorType(429), "rate_limit_error");
+});
+
+// Kiểm tra tổng hợp luồng ném lỗi khi gặp khung báo bận
+test("Tổng hợp luồng ném lỗi khi gặp khung báo bận", async () => {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode('data: {"code":6021,"msg":"模型繁忙"}\n\n'));
+      controller.close();
+    }
+  });
+
+  await assert.rejects(
+    () => aggregateSseStream(stream, "glm-5.2"),
+    (err) => err.status === 529 && err.retryable === true
+  );
 });
 
 import { resolveUpstreamModel } from "../src/executor.js";

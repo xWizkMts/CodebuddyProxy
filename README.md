@@ -9,6 +9,8 @@ Cổng proxy chuyển tiếp nhẹ cho CodeBuddy Global (`www.codebuddy.ai`) v�
 - **OpenAI-Compatible Endpoint**: Hỗ trợ `/v1/chat/completions` và `/v1/models` (tương thích mọi SDK và công cụ OpenAI).
 - **Anthropic-Compatible Endpoint**: Hỗ trợ `/v1/messages` cho Claude Code, Cursor, Cline, OpenCode...
 - **Xử lý Streaming & Non-Streaming**: Hỗ trợ đầy đủ SSE real-time và gom dữ liệu trả lời JSON.
+- **Tự thử lại khi mô hình bận**: Lỗi xếp hàng/mô hình bận của CodeBuddy (`6020`, `6021`, `6022`) được quy về `529 overloaded_error`, tự động thử lại vài lần trước khi trả lỗi cho client.
+- **Nhật ký vận hành**: Ghi log yêu cầu, phản hồi, các lần thử lại và lỗi upstream mà không in nội dung hội thoại hay khóa API.
 - **Theo dõi hạn mức (Quota)**: Xem chi tiết dung lượng và ngày làm mới gói cước của tài khoản.
 
 ## Cài đặt & Khởi chạy
@@ -46,6 +48,18 @@ claude
   export ANTHROPIC_DEFAULT_HAIKU_MODEL="deepseek-v4.1-flash"
   ```
 - Model Claude mặc định (`claude-*`, `opus`, `sonnet`, `haiku`) tự động được chuyển sang model CodeBuddy mặc định (`glm-5.2`), có thể đổi bằng `CODEBUDDY_DEFAULT_MODEL`.
+
+### Biến môi trường
+
+| Biến | Mặc định | Ý nghĩa |
+| --- | --- | --- |
+| `PORT` | `8088` | Cổng máy chủ |
+| `HOST` | `0.0.0.0` | Địa chỉ lắng nghe |
+| `CODEBUDDY_DEFAULT_MODEL` | `glm-5.2` | Model dùng cho tên Claude không xác định |
+| `CODEBUDDY_MAX_ATTEMPTS` | `4` | Số lần gọi upstream tối đa cho mỗi yêu cầu |
+| `CODEBUDDY_LOG` | bật | Đặt `0` để tắt log vận hành |
+
+Khi upstream báo mô hình bận, proxy trả HTTP `529` kèm `x-should-retry: true` để Claude Code tự thử lại. Lỗi hết hạn mức `6004` trả HTTP `429` kèm `Retry-After` và không thử lại.
 
 ### 2. Cursor / Cline / Windsurf / Aider
 - **Base URL / API Base**: `http://localhost:8088/v1`

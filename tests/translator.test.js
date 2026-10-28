@@ -271,3 +271,17 @@ test("Chuyển luồng SSE OpenAI có tool_calls sang SSE Anthropic", async () =
   assert.strictEqual(messageDelta.data.usage.output_tokens, 7);
   assert.ok(events.some((item) => item.event === "message_stop"));
 });
+
+// Kiểm tra luồng SSE phát sự kiện error khi upstream báo mô hình bận
+test("Phát sự kiện error khi upstream báo mô hình bận", async () => {
+  const res = createMockResponse();
+  const stream = createSseStream([{ code: 6021, msg: "模型繁忙，请稍后重试" }]);
+
+  await streamOpenAIToClaudeSse({ on() {} }, res, stream, "claude-sonnet-4-5");
+  const events = parseSseEvents(res.output());
+
+  const errorEvent = events.find((item) => item.event === "error");
+  assert.ok(errorEvent);
+  assert.strictEqual(errorEvent.data.error.type, "overloaded_error");
+  assert.ok(!events.some((item) => item.event === "message_stop"));
+});

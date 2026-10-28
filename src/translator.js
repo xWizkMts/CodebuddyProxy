@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { extractSseErrorFrame, parseCodeBuddyError, mapAnthropicErrorType } from "./executor.js";
+import { logInfo, logWarn, shorten } from "./logger.js";
 
 // Loại bỏ dòng tiêu đề thanh toán mà Anthropic SDK chèn vào system prompt
 function stripAnthropicBillingHeader(text) {
@@ -402,6 +404,21 @@ export async function streamOpenAIToClaudeSse(req, res, upstreamStream, modelNam
 
         try {
           const chunk = JSON.parse(dataStr);
+          const errorFrame = extractSseErrorFrame(chunk);
+          if (errorFrame) {
+            const parsed = parseCodeBuddyError(200, JSON.stringify(errorFrame));
+            logWarn("Stream", `Lỗi từ upstream: ${shorten(parsed.message)}`);
+            clearInterval(heartbeat);
+            closeTextBlock();
+            if (!res.writableEnded && !res.destroyed) {
+              sendClaudeSseEvent(res, "error", {
+                type: "error",
+                error: { type: mapAnthropicErrorType(parsed.status), message: parsed.message }
+              });
+              res.end();
+            }
+            return;
+          }
 
           if (chunk.usage && typeof chunk.usage === "object") {
             if (Number.isFinite(chunk.usage.prompt_tokens)) {
@@ -521,4 +538,5 @@ export async function streamOpenAIToClaudeSse(req, res, upstreamStream, modelNam
 
   sendClaudeSseEvent(res, "message_stop", { type: "message_stop" });
   res.end();
+  logInfo("Stream", `${modelName} · ${stopReason} · in=${usage.input_tokens} out=${usage.output_tokens}`);
 }
