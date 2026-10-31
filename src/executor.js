@@ -407,6 +407,49 @@ export async function callCodeBuddyUpstream(openAIBody) {
   return { ...lastResult, ok: false, attempts: attemptsMade };
 }
 
+// Kiểm tra giá trị finish_reason có phải chuỗi không rỗng
+export function isNonEmptyString(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+// Danh sách lý do kết thúc hợp lệ theo chuẩn OpenAI
+const VALID_FINISH_REASONS = new Set(["stop", "length", "tool_calls", "content_filter", "function_call"]);
+
+// Chuẩn hóa lý do kết thúc về tập giá trị hợp lệ của OpenAI, mặc định "stop"
+export function normalizeFinishReason(value) {
+  return isNonEmptyString(value) && VALID_FINISH_REASONS.has(value.trim()) ? value.trim() : "stop";
+}
+
+// Chuẩn hóa finish_reason của một gói SSE: rỗng hoặc không hợp lệ thành null
+export function normalizeChunkFinishReason(value) {
+  if (!isNonEmptyString(value)) return null;
+  const normalized = value.trim();
+  return VALID_FINISH_REASONS.has(normalized) ? normalized : "stop";
+}
+
+// Chuyển một khung SSE upstream thành khung đã chuẩn hóa finish_reason, trả null nếu không đổi
+export function normalizeSseDataLine(dataStr) {
+  let chunk;
+  try {
+    chunk = JSON.parse(dataStr);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(chunk?.choices)) return null;
+
+  let changed = false;
+  for (const choice of chunk.choices) {
+    if (!choice || typeof choice !== "object") continue;
+    const raw = choice.finish_reason;
+    const normalized = normalizeChunkFinishReason(raw);
+    if (raw !== normalized) {
+      choice.finish_reason = normalized;
+      changed = true;
+    }
+  }
+  return changed ? JSON.stringify(chunk) : null;
+}
+
 // Ánh xạ mã trạng thái lỗi sang loại lỗi chuẩn Anthropic
 export function mapAnthropicErrorType(status) {
   if (status === 529 || status === 502 || status === 503 || status === 504) return "overloaded_error";
@@ -462,7 +505,7 @@ export async function aggregateSseStream(responseStream, originalModel) {
 
         const choice = chunk.choices?.[0];
         if (choice) {
-          if (choice.finish_reason) finishReason = choice.finish_reason;
+          if (isNonEmptyString(choice.finish_reason)) finishReason = choice.finish_reason;
           const delta = choice.delta;
           if (delta) {
             if (delta.content) fullContent += delta.content;
@@ -502,7 +545,7 @@ export async function aggregateSseStream(responseStream, originalModel) {
           ...(fullReasoning ? { reasoning_content: fullReasoning } : {}),
           ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {})
         },
-        finish_reason: finishReason
+        finish_reason: normalizeFinishReason(finishReason)
       }
     ],
     usage: usage || {
@@ -545,6 +588,8 @@ export async function executeChatProxy(req, res, clientWantsStream, requestedBod
     res.setHeader("Connection", "keep-alive");
 
     const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let sseBuffer = "";
     req.on("close", () => {
       reader.cancel().catch(() => {});
     });
@@ -553,8 +598,21 @@ export async function executeChatProxy(req, res, clientWantsStream, requestedBod
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        res.write(value);
+        sseBuffer += decoder.decode(value, { stream: true });
+        const lines = sseBuffer.split("\n");
+        sseBuffer = lines.pop() || "";
+        for (const rawLine of lines) {
+          const trimmed = rawLine.trim();
+          if (!trimmed.startsWith("data:")) {
+            res.write(rawLine + "\n");
+            continue;
+          }
+          const dataStr = trimmed.slice(5).trim();
+          const rewritten = dataStr && dataStr !== "[DONE]" ? normalizeSseDataLine(dataStr) : null;
+          res.write(rewritten ? `data: ${rewritten}\n` : rawLine + "\n");
+        }
       }
+      if (sseBuffer) res.write(sseBuffer);
     } catch (err) {
       logWarn("Proxy", `Ngắt kết nối truyền dữ liệu stream: ${err.message}`);
     } finally {

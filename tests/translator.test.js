@@ -225,6 +225,30 @@ test("Phản hồi JSON giữ model được yêu cầu và ánh xạ max_tokens
   assert.strictEqual(result.usage.output_tokens, 9);
 });
 
+// Kiểm tra phản hồi có finish_reason rỗng vẫn ánh xạ thành end_turn
+test("Anthropic không nhận finish_reason rỗng từ phản hồi JSON", () => {
+  for (const reason of ["", " ", "end_turn", "null", undefined]) {
+    const result = translateOpenAIToClaudeJson(
+      { choices: [{ message: { content: "x" }, finish_reason: reason }] },
+      "claude-sonnet-4-5"
+    );
+    assert.strictEqual(result.stop_reason, "end_turn");
+  }
+});
+
+// Kiểm tra luồng SSE có finish_reason rỗng vẫn kết thúc bằng end_turn
+test("Luồng SSE bỏ qua finish_reason rỗng", async () => {
+  const res = createMockResponse();
+  const stream = createSseStream([
+    { choices: [{ index: 0, delta: { content: "Chào" }, finish_reason: null }] },
+    { choices: [{ index: 0, delta: { content: " bạn" }, finish_reason: " " }] }
+  ]);
+
+  await streamOpenAIToClaudeSse({ on() {} }, res, stream, "claude-sonnet-4-5");
+  const messageDelta = parseSseEvents(res.output()).find((item) => item.event === "message_delta");
+  assert.strictEqual(messageDelta.data.delta.stop_reason, "end_turn");
+});
+
 // Kiểm tra ước lượng token đầu vào luôn trả về số dương
 test("Ước lượng token đầu vào từ nội dung Anthropic", () => {
   const tokens = estimateAnthropicInputTokens({

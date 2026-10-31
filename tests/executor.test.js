@@ -157,7 +157,67 @@ test("Tổng hợp luồng ném lỗi khi gặp khung báo bận", async () => {
   );
 });
 
-import { resolveUpstreamModel } from "../src/executor.js";
+import { resolveUpstreamModel, normalizeFinishReason, normalizeSseDataLine } from "../src/executor.js";
+
+// Tạo luồng SSE giả từ các gói dữ liệu OpenAI
+function createStreamFromChunks(chunks) {
+  const encoder = new TextEncoder();
+  return new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
+      }
+      controller.close();
+    }
+  });
+}
+
+// Kiểm tra finish_reason rỗng hoặc không hợp lệ được chuẩn hóa về "stop"
+test("Chuẩn hóa finish_reason rỗng hoặc không hợp lệ về stop", async () => {
+  assert.strictEqual(normalizeFinishReason(""), "stop");
+  assert.strictEqual(normalizeFinishReason("  "), "stop");
+  assert.strictEqual(normalizeFinishReason(null), "stop");
+  assert.strictEqual(normalizeFinishReason(undefined), "stop");
+  assert.strictEqual(normalizeFinishReason("null"), "stop");
+  assert.strictEqual(normalizeFinishReason("end_turn"), "stop");
+  assert.strictEqual(normalizeFinishReason("tool_calls"), "tool_calls");
+  assert.strictEqual(normalizeFinishReason("stop"), "stop");
+
+  const out = await aggregateSseStream(createStreamFromChunks([
+    { id: "c1", choices: [{ index: 0, delta: { content: "Chào" }, finish_reason: "" }] },
+    { id: "c1", choices: [{ index: 0, delta: { content: " bạn" }, finish_reason: " " }] }
+  ]), "grok-4");
+  assert.strictEqual(out.choices[0].finish_reason, "stop");
+
+  const invalid = await aggregateSseStream(createStreamFromChunks([
+    { id: "c2", choices: [{ index: 0, delta: { content: "x" }, finish_reason: "end_turn" }] }
+  ]), "grok-4");
+  assert.strictEqual(invalid.choices[0].finish_reason, "stop");
+
+  const tool = await aggregateSseStream(createStreamFromChunks([
+    { id: "c3", choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] }
+  ]), "grok-4");
+  assert.strictEqual(tool.choices[0].finish_reason, "tool_calls");
+});
+
+// Kiểm tra khung SSE stream được chuẩn hóa finish_reason rỗng thành null
+test("Chuẩn hóa finish_reason trong khung SSE stream", () => {
+  const empty = normalizeSseDataLine(JSON.stringify({ choices: [{ index: 0, delta: { content: "x" }, finish_reason: "" }] }));
+  assert.strictEqual(JSON.parse(empty).choices[0].finish_reason, null);
+
+  const blank = normalizeSseDataLine(JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: " " }] }));
+  assert.strictEqual(JSON.parse(blank).choices[0].finish_reason, null);
+
+  const invalid = normalizeSseDataLine(JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "end_turn" }] }));
+  assert.strictEqual(JSON.parse(invalid).choices[0].finish_reason, "stop");
+
+  const keep = normalizeSseDataLine(JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] }));
+  assert.strictEqual(keep, null);
+
+  assert.strictEqual(normalizeSseDataLine(JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: null }] })), null);
+  assert.strictEqual(normalizeSseDataLine(JSON.stringify({ usage: { prompt_tokens: 1 } })), null);
+  assert.strictEqual(normalizeSseDataLine("{bad json"), null);
+});
 
 // Kiểm tra ánh xạ model Claude Code sang model CodeBuddy phù hợp
 test("Ánh xạ model Claude Code sang model CodeBuddy", () => {

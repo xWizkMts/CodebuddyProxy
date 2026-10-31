@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { extractSseErrorFrame, parseCodeBuddyError, mapAnthropicErrorType } from "./executor.js";
+import { extractSseErrorFrame, parseCodeBuddyError, mapAnthropicErrorType, isNonEmptyString } from "./executor.js";
 import { logInfo, logWarn, shorten } from "./logger.js";
 
 // Loại bỏ dòng tiêu đề thanh toán mà Anthropic SDK chèn vào system prompt
@@ -224,8 +224,10 @@ export function translateClaudeToOpenAI(claudeBody) {
 
 // Ánh xạ lý do kết thúc của OpenAI sang lý do kết thúc của Anthropic
 function mapFinishReason(reason) {
-  if (reason === "length") return "max_tokens";
-  if (reason === "tool_calls" || reason === "function_call") return "tool_use";
+  if (!isNonEmptyString(reason)) return "end_turn";
+  const normalized = reason.trim();
+  if (normalized === "length") return "max_tokens";
+  if (normalized === "tool_calls" || normalized === "function_call") return "tool_use";
   return "end_turn";
 }
 
@@ -431,7 +433,7 @@ export async function streamOpenAIToClaudeSse(req, res, upstreamStream, modelNam
 
           const choice = chunk.choices?.[0];
           if (!choice) continue;
-          if (choice.finish_reason) stopReason = mapFinishReason(choice.finish_reason);
+          if (isNonEmptyString(choice.finish_reason)) stopReason = mapFinishReason(choice.finish_reason);
 
           const delta = choice.delta || {};
           if (typeof delta.content === "string" && delta.content.length > 0) {
