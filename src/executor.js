@@ -427,7 +427,56 @@ export function normalizeChunkFinishReason(value) {
   return VALID_FINISH_REASONS.has(normalized) ? normalized : "stop";
 }
 
-// Chuyển một khung SSE upstream thành khung đã chuẩn hóa finish_reason, trả null nếu không đổi
+// Các trường phụ không thuộc chuẩn OpenAI mà CodeBuddy gắn vào mỗi delta
+const NON_STANDARD_DELTA_FIELDS = ["function_call", "refusal", "extra_fields"];
+
+// Làm sạch một delta: bỏ tool_calls rỗng, thêm index còn thiếu, xoá trường không chuẩn
+function normalizeDelta(delta) {
+  if (!delta || typeof delta !== "object") return false;
+  let changed = false;
+
+  for (const field of NON_STANDARD_DELTA_FIELDS) {
+    if (!(field in delta)) continue;
+    const value = delta[field];
+    const isEmpty = value === null || value === undefined || value === ""
+      || (typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0);
+    if (isEmpty) {
+      delete delta[field];
+      changed = true;
+    }
+  }
+
+  if (Array.isArray(delta.tool_calls)) {
+    if (delta.tool_calls.length === 0) {
+      delete delta.tool_calls;
+      changed = true;
+    } else {
+      delta.tool_calls.forEach((call, position) => {
+        if (!call || typeof call !== "object") return;
+        if (!Number.isInteger(call.index)) {
+          call.index = position;
+          changed = true;
+        }
+        if (call.function && typeof call.function === "object" && call.function.name === "") {
+          delete call.function.name;
+          changed = true;
+        }
+        if (call.function && typeof call.function === "object" && Object.keys(call.function).length === 0) {
+          delete call.function;
+          changed = true;
+        }
+        if (call.id === "" || call.id === null) {
+          delete call.id;
+          changed = true;
+        }
+      });
+    }
+  }
+
+  return changed;
+}
+
+// Chuyển một khung SSE upstream thành khung đã chuẩn hóa, trả null nếu không đổi
 export function normalizeSseDataLine(dataStr) {
   let chunk;
   try {
@@ -446,6 +495,7 @@ export function normalizeSseDataLine(dataStr) {
       choice.finish_reason = normalized;
       changed = true;
     }
+    if (normalizeDelta(choice.delta)) changed = true;
   }
   return changed ? JSON.stringify(chunk) : null;
 }

@@ -219,6 +219,48 @@ test("Chuẩn hóa finish_reason trong khung SSE stream", () => {
   assert.strictEqual(normalizeSseDataLine("{bad json"), null);
 });
 
+// Kiểm tra dọn tool_calls rỗng và trường phụ không chuẩn trong khung SSE
+test("Dọn tool_calls rỗng và trường phụ trong khung SSE", () => {
+  const empty = normalizeSseDataLine(JSON.stringify({
+    choices: [{
+      index: 0,
+      delta: { role: "assistant", content: "", reasoning_content: "", function_call: { name: "", arguments: "" }, refusal: "", tool_calls: [], extra_fields: null },
+      finish_reason: null
+    }]
+  }));
+  const emptyDelta = JSON.parse(empty).choices[0].delta;
+  assert.strictEqual(emptyDelta.tool_calls, undefined);
+  assert.strictEqual(emptyDelta.refusal, undefined);
+  assert.strictEqual(emptyDelta.extra_fields, undefined);
+  assert.strictEqual(emptyDelta.role, "assistant");
+
+  const noIndex = normalizeSseDataLine(JSON.stringify({
+    choices: [{
+      index: 0,
+      delta: { tool_calls: [{ id: "call_1", type: "function", function: { name: "Read", arguments: "{}" } }] },
+      finish_reason: null
+    }]
+  }));
+  assert.strictEqual(JSON.parse(noIndex).choices[0].delta.tool_calls[0].index, 0);
+
+  const emptyName = normalizeSseDataLine(JSON.stringify({
+    choices: [{
+      index: 0,
+      delta: { tool_calls: [{ index: 0, function: { name: "", arguments: "{\"" } }] },
+      finish_reason: null
+    }]
+  }));
+  const cleanedCall = JSON.parse(emptyName).choices[0].delta.tool_calls[0];
+  assert.strictEqual(cleanedCall.function.name, undefined);
+  assert.strictEqual(cleanedCall.function.arguments, "{\"");
+
+  const final = normalizeSseDataLine(JSON.stringify({
+    choices: [{ index: 0, delta: { tool_calls: [] }, finish_reason: "tool_calls" }]
+  }));
+  assert.strictEqual(JSON.parse(final).choices[0].finish_reason, "tool_calls");
+  assert.strictEqual(JSON.parse(final).choices[0].delta.tool_calls, undefined);
+});
+
 // Kiểm tra ánh xạ model Claude Code sang model CodeBuddy phù hợp
 test("Ánh xạ model Claude Code sang model CodeBuddy", () => {
   assert.strictEqual(resolveUpstreamModel("glm-5.2"), "glm-5.2");

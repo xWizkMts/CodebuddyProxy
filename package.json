@@ -1,6 +1,6 @@
 {
-  "name": "codebuddy-proxy",
-  "version": "1.0.0",
+  "name": "@wizk-modz/codebuddy-proxy",
+  "version": "1.0.1",
   "description": "Lightweight CodeBuddy OAuth and AI Proxy Gateway",
   "main": "src/server.js",
   "bin": {
@@ -40,6 +40,13 @@
   ],
   "author": "",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Wizk-Modz/CodebuddyProxy.git"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "dependencies": {
     "cors": "^2.8.5",
     "express": "^5.3.0"
