@@ -110,6 +110,27 @@ export function resolveUpstreamModel(model) {
   return stripped;
 }
 
+// Các giá trị tool_choice dạng chuỗi mà máy chủ CodeBuddy chấp nhận
+const SUPPORTED_TOOL_CHOICES = new Set(["auto", "none", "required"]);
+
+// Quy đổi tool_choice dạng đối tượng của OpenAI/Anthropic về chuỗi CodeBuddy chấp nhận
+export function normalizeToolChoice(choice) {
+  if (typeof choice === "string") {
+    const normalized = choice.trim().toLowerCase();
+    if (SUPPORTED_TOOL_CHOICES.has(normalized)) return normalized;
+    if (normalized === "any") return "required";
+    return null;
+  }
+  if (!choice || typeof choice !== "object") return null;
+
+  if (choice.type === "none") return "none";
+  if (choice.type === "auto") return "auto";
+  if (choice.type === "any" || choice.type === "required") return "required";
+  // Ép gọi một công cụ cụ thể được quy về "required" vì upstream chỉ nhận chuỗi
+  if (choice.type === "function" || choice.type === "tool") return "required";
+  return null;
+}
+
 // Chuẩn hóa định dạng request body gửi tới máy chủ CodeBuddy
 export function transformCodeBuddyRequest(body) {
   const transformed = { ...body };
@@ -117,6 +138,15 @@ export function transformCodeBuddyRequest(body) {
 
   if (typeof transformed.model === "string") {
     transformed.model = resolveUpstreamModel(transformed.model);
+  }
+
+  if ("tool_choice" in transformed) {
+    const toolChoice = normalizeToolChoice(transformed.tool_choice);
+    if (toolChoice) {
+      transformed.tool_choice = toolChoice;
+    } else {
+      delete transformed.tool_choice;
+    }
   }
 
   const eff = transformed.reasoning_effort;

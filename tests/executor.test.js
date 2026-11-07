@@ -9,7 +9,8 @@ import {
   shouldRetryUpstream,
   resolveRetryDelayMs,
   aggregateSseStream,
-  mapAnthropicErrorType
+  mapAnthropicErrorType,
+  normalizeToolChoice
 } from "../src/executor.js";
 
 // Kiểm tra việc tạo header định danh hội thoại cho CodeBuddy Global
@@ -259,6 +260,40 @@ test("Dọn tool_calls rỗng và trường phụ trong khung SSE", () => {
   }));
   assert.strictEqual(JSON.parse(final).choices[0].finish_reason, "tool_calls");
   assert.strictEqual(JSON.parse(final).choices[0].delta.tool_calls, undefined);
+});
+
+// Kiểm tra quy đổi tool_choice về chuỗi mà CodeBuddy chấp nhận
+test("Quy đổi tool_choice dạng đối tượng về chuỗi CodeBuddy chấp nhận", () => {
+  assert.strictEqual(normalizeToolChoice("auto"), "auto");
+  assert.strictEqual(normalizeToolChoice("none"), "none");
+  assert.strictEqual(normalizeToolChoice("required"), "required");
+  assert.strictEqual(normalizeToolChoice("any"), "required");
+  assert.strictEqual(normalizeToolChoice({ type: "auto" }), "auto");
+  assert.strictEqual(normalizeToolChoice({ type: "none" }), "none");
+  assert.strictEqual(normalizeToolChoice({ type: "any" }), "required");
+  assert.strictEqual(normalizeToolChoice({ type: "tool", name: "Read" }), "required");
+  assert.strictEqual(normalizeToolChoice({ type: "function", function: { name: "Read" } }), "required");
+  assert.strictEqual(normalizeToolChoice(undefined), null);
+  assert.strictEqual(normalizeToolChoice(null), null);
+  assert.strictEqual(normalizeToolChoice("không-hợp-lệ"), null);
+});
+
+// Kiểm tra transform gửi tool_choice dạng chuỗi và loại bỏ giá trị không hỗ trợ
+test("Chuyển yêu cầu giữ tool_choice dạng chuỗi khi gọi CodeBuddy", () => {
+  const forced = transformCodeBuddyRequest({
+    model: "glm-5.2",
+    messages: [{ role: "user", content: "Xin chào" }],
+    tools: [{ type: "function", function: { name: "Read", parameters: {} } }],
+    tool_choice: { type: "function", function: { name: "Read" } }
+  });
+  assert.strictEqual(forced.tool_choice, "required");
+
+  const unsupported = transformCodeBuddyRequest({
+    model: "glm-5.2",
+    messages: [{ role: "user", content: "Xin chào" }],
+    tool_choice: { type: "không-hợp-lệ" }
+  });
+  assert.strictEqual("tool_choice" in unsupported, false);
 });
 
 // Kiểm tra ánh xạ model Claude Code sang model CodeBuddy phù hợp
