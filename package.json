@@ -12,6 +12,8 @@
     "src/executor.js",
     "src/logger.js",
     "src/oauth.js",
+    "src/responses.js",
+    "src/responses-stream.js",
     "src/server.js",
     "src/storage.js",
     "src/translator.js",

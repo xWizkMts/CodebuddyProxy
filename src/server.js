@@ -14,6 +14,11 @@ import {
   streamOpenAIToClaudeSse,
   estimateAnthropicInputTokens
 } from "./translator.js";
+import {
+  translateResponsesToOpenAI,
+  translateOpenAIToResponses
+} from "./responses.js";
+import { sendResponsesError, streamOpenAIToResponsesSse } from "./responses-stream.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -224,12 +229,70 @@ app.post("/v1/messages", async (req, res) => {
   }
 });
 
+// Xử lý cổng chuyển tiếp yêu cầu theo chuẩn OpenAI Responses API
+app.post("/v1/responses", async (req, res) => {
+  const body = req.body || {};
+  const requestedModel = body.model || CODEBUDDY_GLOBAL.defaultModel;
+  const openAIBody = translateResponsesToOpenAI(body);
+  const wantsStream = Boolean(body.stream);
+
+  const hasContent = openAIBody.messages.some((message) => message.role !== "system");
+  if (!hasContent) {
+    return sendResponsesError(res, 400, {
+      retryable: false,
+      message: "Thiếu trường input chứa nội dung hội thoại"
+    });
+  }
+
+  const upstream = await callCodeBuddyUpstream(openAIBody);
+  if (!upstream.ok) {
+    const parsed = upstream.parsed || parseCodeBuddyError(upstream.status, upstream.errorText);
+    return sendResponsesError(res, parsed.status, parsed);
+  }
+
+  const response = upstream.response;
+  if (!response.body) {
+    return sendResponsesError(res, 502, {
+      retryable: true,
+      message: "Không nhận được dữ liệu phản hồi từ máy chủ CodeBuddy"
+    });
+  }
+
+  if (wantsStream) {
+    await streamOpenAIToResponsesSse(req, res, response.body, requestedModel, {
+      instructions: typeof body.instructions === "string" ? body.instructions : null,
+      tools: body.tools || [],
+      toolChoice: body.tool_choice,
+      parallelToolCalls: body.parallel_tool_calls
+    });
+    return;
+  }
+
+  try {
+    const openAIJson = await aggregateSseStream(response.body, requestedModel);
+    res.json(translateOpenAIToResponses(openAIJson, requestedModel, {
+      instructions: typeof body.instructions === "string" ? body.instructions : null,
+      tools: body.tools || [],
+      toolChoice: body.tool_choice,
+      parallelToolCalls: body.parallel_tool_calls
+    }));
+  } catch (err) {
+    const status = err?.status || 502;
+    return sendResponsesError(res, status, {
+      retryable: err?.retryable === true,
+      resetsAtMs: err?.resetsAtMs,
+      message: err?.status ? err.message : `Lỗi xử lý phản hồi: ${err.message}`
+    });
+  }
+});
+
 // Khởi chạy máy chủ HTTP lắng nghe các kết nối tới
 const server = app.listen(PORT, HOST, () => {
   console.log(`[CodeBuddy Proxy] Đang chạy tại http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PORT}`);
   console.log(`[CodeBuddy Proxy] Giao diện đăng nhập OAuth: http://localhost:${PORT}`);
   console.log(`[CodeBuddy Proxy] OpenAI Endpoint: http://localhost:${PORT}/v1/chat/completions`);
   console.log(`[CodeBuddy Proxy] Anthropic Endpoint: http://localhost:${PORT}/v1/messages`);
+  console.log(`[CodeBuddy Proxy] OpenAI Responses Endpoint: http://localhost:${PORT}/v1/responses`);
   console.log("[CodeBuddy Proxy] Nhật ký yêu cầu đang bật (đặt CODEBUDDY_LOG=0 để tắt)");
 });
 
