@@ -8,6 +8,7 @@ Cổng proxy chuyển tiếp nhẹ cho CodeBuddy Global (`www.codebuddy.ai`) v�
 - **Tự động làm mới Token**: Tự động lưu trữ và gia hạn token khi sắp hết hạn mà không cần đăng nhập lại.
 - **OpenAI-Compatible Endpoint**: Hỗ trợ `/v1/chat/completions` và `/v1/models` (tương thích mọi SDK và công cụ OpenAI).
 - **Anthropic-Compatible Endpoint**: Hỗ trợ `/v1/messages` cho Claude Code, Cursor, Cline, OpenCode...
+- **OpenAI Responses Endpoint**: Hỗ trợ `/v1/responses` cho Codex CLI và các công cụ dùng Responses API.
 - **Xử lý Streaming & Non-Streaming**: Hỗ trợ đầy đủ SSE real-time và gom dữ liệu trả lời JSON.
 - **Tự thử lại khi mô hình bận**: Lỗi xếp hàng/mô hình bận của CodeBuddy (`6020`, `6021`, `6022`) được quy về `529 overloaded_error`, tự động thử lại vài lần trước khi trả lỗi cho client.
 - **Nhật ký vận hành**: Ghi log yêu cầu, phản hồi, các lần thử lại và lỗi upstream mà không in nội dung hội thoại hay khóa API.
@@ -66,13 +67,34 @@ Khi upstream báo mô hình bận, proxy trả HTTP `529` kèm `x-should-retry: 
 - **API Key**: `sk-codebuddy` (hoặc bất kỳ chuỗi ký tự nào)
 - **Model**: `glm-5.2`, `minimax-m3`, `deepseek-v4-pro`, `deepseek-v4.1-flash`, `kimi-k2.7`...
 
-### 3. Curl
+### 3. Codex CLI (Responses API)
+```bash
+export OPENAI_BASE_URL="http://localhost:8088/v1"
+export OPENAI_API_KEY="sk-codebuddy"
+codex
+```
+
+- Proxy hỗ trợ `POST /v1/responses` với `input` dạng chuỗi hoặc mảng mục hội thoại (`message`, `function_call`, `function_call_output`, `input_image`).
+- Hỗ trợ đầy đủ `instructions`, `tools`, `tool_choice`, `text.format` (json_schema), `reasoning.effort`, `max_output_tokens` và streaming SSE.
+- Luồng SSE phát các sự kiện chuẩn `response.created`, `response.output_text.delta`, `response.function_call_arguments.delta`, `response.completed`, `response.failed`.
+
+### 4. Curl
 ```bash
 curl http://localhost:8088/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
     "model": "glm-5.2",
     "messages": [{"role": "user", "content": "Xin chào"}],
+    "stream": false
+  }'
+```
+
+```bash
+curl http://localhost:8088/v1/responses \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "glm-5.2",
+    "input": "Xin chào",
     "stream": false
   }'
 ```
