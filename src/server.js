@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PORT, HOST, CODEBUDDY_GLOBAL } from "./config.js";
 import { getAuth, clearAuth } from "./storage.js";
@@ -23,6 +24,16 @@ import { sendResponsesError, streamOpenAIToResponsesSse } from "./responses-stre
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const app = express();
+
+// Đọc phiên bản gói để hiển thị trên giao diện
+const PACKAGE_VERSION = (() => {
+  try {
+    const raw = readFileSync(path.join(__dirname, "..", "package.json"), "utf8");
+    return JSON.parse(raw).version || "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+})();
 
 app.use(cors());
 app.use(express.json({ limit: "50mb" }));
@@ -101,6 +112,8 @@ app.get("/api/status", (req, res) => {
     authenticated,
     provider: CODEBUDDY_GLOBAL.name,
     domain: CODEBUDDY_GLOBAL.domain,
+    version: PACKAGE_VERSION,
+    port: PORT,
     expiresAt: auth?.expiresAt || null,
     models: CODEBUDDY_GLOBAL.models
   });
