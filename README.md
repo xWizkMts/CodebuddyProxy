@@ -68,15 +68,27 @@ Khi upstream báo mô hình bận, proxy trả HTTP `529` kèm `x-should-retry: 
 - **Model**: `glm-5.2`, `minimax-m3`, `deepseek-v4-pro`, `deepseek-v4.1-flash`, `kimi-k2.7`...
 
 ### 3. Codex CLI (Responses API)
-```bash
-export OPENAI_BASE_URL="http://localhost:8088/v1"
-export OPENAI_API_KEY="sk-codebuddy"
-codex
+
+Tạo profile trong `~/.codex/codebuddy.config.toml`:
+
+```toml
+model = "glm-5.2"
+model_provider = "codebuddy"
+model_reasoning_effort = "medium"
+model_context_window = 200000
+
+[model_providers.codebuddy]
+name = "CodeBuddy Proxy"
+base_url = "http://localhost:8088/v1"
+wire_api = "responses"
 ```
+
+Chạy: `codex -p codebuddy`
 
 - Proxy hỗ trợ `POST /v1/responses` với `input` dạng chuỗi hoặc mảng mục hội thoại (`message`, `function_call`, `function_call_output`, `input_image`).
 - Hỗ trợ đầy đủ `instructions`, `tools`, `tool_choice`, `text.format` (json_schema), `reasoning.effort`, `max_output_tokens` và streaming SSE.
 - Luồng SSE phát các sự kiện chuẩn `response.created`, `response.output_text.delta`, `response.function_call_arguments.delta`, `response.completed`, `response.failed`.
+- Đã kiểm chứng với Codex CLI `0.167.0`: đọc/ghi tệp, gọi shell, `apply_patch`, multi-turn và `codex exec resume`.
 
 ### 4. Curl
 ```bash
