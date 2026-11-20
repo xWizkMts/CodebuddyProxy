@@ -1,0 +1,338 @@
+/* Bố cục ứng dụng thích ứng theo M3: thanh điều hướng dưới cho màn hẹp, rail cho màn rộng */
+
+.app {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: 1fr;
+  min-height: 100dvh;
+}
+
+.app__bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-3);
+  min-height: 64px;
+  padding: var(--md-space-2) var(--md-space-4);
+  background: color-mix(in srgb, var(--md-surface) 92%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+
+.app__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-3);
+  min-width: 0;
+  flex: 1;
+}
+
+.app__logo {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: var(--md-shape-md);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.5px;
+}
+
+.app__titles {
+  min-width: 0;
+}
+
+.app__title {
+  font-size: var(--md-typescale-title-medium-size);
+  line-height: var(--md-typescale-title-medium-line);
+  font-weight: 500;
+  display: flex;
+  align-items: baseline;
+  gap: var(--md-space-2);
+}
+
+.app__version {
+  font-size: var(--md-typescale-label-medium-size);
+  color: var(--md-on-surface-variant);
+  font-weight: 400;
+}
+
+.app__subtitle {
+  font-size: var(--md-typescale-body-small-size);
+  line-height: var(--md-typescale-body-small-line);
+  color: var(--md-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-1);
+  flex: none;
+}
+
+.app__body {
+  display: grid;
+  grid-template-columns: 1fr;
+  min-height: 0;
+}
+
+.app__main {
+  padding: var(--md-space-4);
+  padding-bottom: calc(var(--md-space-4) + 72px);
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  min-width: 0;
+}
+
+/* Thanh điều hướng dưới cho màn hẹp */
+.nav-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 30;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  height: 72px;
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  background: var(--md-surface-container);
+  border-top: 1px solid var(--md-outline-variant);
+}
+
+.nav-bar__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: none;
+  background: none;
+  color: var(--md-on-surface-variant);
+  cursor: pointer;
+  padding: 0;
+  transition: color var(--md-motion-short);
+}
+
+.nav-bar__icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 32px;
+  border-radius: var(--md-shape-full);
+  font-size: 17px;
+  line-height: 1;
+  transition: background-color var(--md-motion-short);
+}
+
+.nav-bar__label {
+  font-size: var(--md-typescale-label-medium-size);
+  font-weight: 500;
+  letter-spacing: 0.4px;
+}
+
+.nav-bar__item[aria-current="page"] {
+  color: var(--md-on-secondary-container);
+}
+
+.nav-bar__item[aria-current="page"] .nav-bar__icon {
+  background: var(--md-secondary-container);
+}
+
+/* Navigation rail cho màn hình rộng */
+.nav-rail {
+  display: none;
+  flex-direction: column;
+  gap: var(--md-space-3);
+  padding: var(--md-space-4) var(--md-space-3);
+  border-right: 1px solid var(--md-outline-variant);
+  position: sticky;
+  top: 64px;
+  align-self: start;
+  max-height: calc(100dvh - 64px);
+}
+
+.nav-rail__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 88px;
+  padding: var(--md-space-2) 0;
+  border: none;
+  border-radius: var(--md-shape-md);
+  background: none;
+  color: var(--md-on-surface-variant);
+  cursor: pointer;
+  font-size: var(--md-typescale-label-medium-size);
+  font-weight: 500;
+  transition:
+    background-color var(--md-motion-short),
+    color var(--md-motion-short);
+}
+
+.nav-rail__icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 32px;
+  border-radius: var(--md-shape-full);
+  font-size: 18px;
+  line-height: 1;
+  transition: background-color var(--md-motion-short);
+}
+
+.nav-rail__item:hover {
+  background: color-mix(in srgb, var(--md-on-surface) 6%, transparent);
+}
+
+.nav-rail__item[aria-current="page"] {
+  color: var(--md-on-secondary-container);
+}
+
+.nav-rail__item[aria-current="page"] .nav-rail__icon {
+  background: var(--md-secondary-container);
+}
+
+@media (min-width: 840px) {
+  .app__body {
+    grid-template-columns: auto 1fr;
+  }
+
+  .nav-rail {
+    display: flex;
+  }
+
+  .nav-bar {
+    display: none;
+  }
+
+  .app__main {
+    padding: var(--md-space-6);
+    padding-bottom: var(--md-space-8);
+  }
+}
+
+/* Thanh trạng thái trên AppBar */
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 var(--md-space-2) 0 var(--md-space-2);
+  border-radius: var(--md-shape-full);
+  border: 1px solid var(--md-outline-variant);
+  color: var(--md-on-surface-variant);
+  font-size: var(--md-typescale-label-medium-size);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.status-chip--ok {
+  border-color: transparent;
+  background: var(--md-success-container);
+  color: var(--md-on-success-container);
+}
+
+.status-chip--error {
+  border-color: transparent;
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
+}
+
+@media (max-width: 599px) {
+  .status-chip__text {
+    display: none;
+  }
+
+  .app__subtitle {
+    display: none;
+  }
+}
+
+/* ---------- Snackbar ---------- */
+
+.toast-region {
+  position: fixed;
+  left: 50%;
+  bottom: 88px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-2);
+  width: min(480px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-3);
+  padding: var(--md-space-2) var(--md-space-2) var(--md-space-2) var(--md-space-4);
+  min-height: 48px;
+  border-radius: var(--md-shape-xs);
+  background: var(--md-inverse-surface);
+  color: var(--md-inverse-on-surface);
+  box-shadow: var(--md-elevation-3);
+  font-size: var(--md-typescale-body-medium-size);
+  pointer-events: auto;
+  animation: toast-in var(--md-motion-medium) var(--md-easing-emphasized);
+}
+
+.toast__icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.toast--success .toast__icon {
+  background: var(--md-success);
+  color: var(--md-on-success);
+}
+
+.toast--error .toast__icon {
+  background: var(--md-error);
+  color: var(--md-on-error);
+}
+
+.toast__message {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast__close {
+  color: inherit;
+  opacity: 0.8;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (min-width: 840px) {
+  .toast-region {
+    bottom: var(--md-space-6);
+  }
+}

@@ -13,6 +13,7 @@ Cổng proxy chuyển tiếp nhẹ cho CodeBuddy Global (`www.codebuddy.ai`) v�
 - **Tự thử lại khi mô hình bận**: Lỗi xếp hàng/mô hình bận của CodeBuddy (`6020`, `6021`, `6022`) được quy về `529 overloaded_error`, tự động thử lại vài lần trước khi trả lỗi cho client.
 - **Nhật ký vận hành**: Ghi log yêu cầu, phản hồi, các lần thử lại và lỗi upstream mà không in nội dung hội thoại hay khóa API.
 - **Theo dõi hạn mức (Quota)**: Xem chi tiết dung lượng và ngày làm mới gói cước của tài khoản.
+- **Giao diện Preact + Material Design 3**: Bảng điều khiển dạng ứng dụng web với design token ngữ nghĩa, chế độ sáng/tối và bố cục thích ứng (navigation bar trên mobile, navigation rail trên màn rộng).
 
 ## Cài đặt & Khởi chạy
 
@@ -20,12 +21,18 @@ Cổng proxy chuyển tiếp nhẹ cho CodeBuddy Global (`www.codebuddy.ai`) v�
 # Cài đặt dependency
 npm install
 
+# Build giao diện web (bắt buộc trước lần chạy đầu)
+npm run build
+
 # Khởi chạy máy chủ
 npm start
 
-# Hoặc chế độ dev (tự reload khi sửa code)
+# Hoặc chế độ dev (tự reload khi sửa code máy chủ)
 npm run dev
 ```
+
+Phát triển giao diện: chạy `npm run dev:web` để mở Vite dev server tại `http://localhost:5173`,
+proxy tự động chuyển tiếp các yêu cầu `/api`, `/v1` và `/health` sang máy chủ cổng `8088`.
 
 Mặc định máy chủ lắng nghe tại cổng `8088`. Mở trình duyệt tại:
 👉 `http://localhost:8088`
@@ -33,6 +40,7 @@ Mặc định máy chủ lắng nghe tại cổng `8088`. Mở trình duyệt t�
 ## Hướng dẫn tích hợp
 
 ### 1. Claude Code CLI
+
 ```bash
 export ANTHROPIC_BASE_URL="http://localhost:8088/v1"
 export ANTHROPIC_AUTH_TOKEN="sk-codebuddy"
@@ -52,17 +60,18 @@ claude
 
 ### Biến môi trường
 
-| Biến | Mặc định | Ý nghĩa |
-| --- | --- | --- |
-| `PORT` | `8088` | Cổng máy chủ |
-| `HOST` | `0.0.0.0` | Địa chỉ lắng nghe |
-| `CODEBUDDY_DEFAULT_MODEL` | `glm-5.2` | Model dùng cho tên Claude không xác định |
-| `CODEBUDDY_MAX_ATTEMPTS` | `4` | Số lần gọi upstream tối đa cho mỗi yêu cầu |
-| `CODEBUDDY_LOG` | bật | Đặt `0` để tắt log vận hành |
+| Biến                      | Mặc định  | Ý nghĩa                                    |
+| ------------------------- | --------- | ------------------------------------------ |
+| `PORT`                    | `8088`    | Cổng máy chủ                               |
+| `HOST`                    | `0.0.0.0` | Địa chỉ lắng nghe                          |
+| `CODEBUDDY_DEFAULT_MODEL` | `glm-5.2` | Model dùng cho tên Claude không xác định   |
+| `CODEBUDDY_MAX_ATTEMPTS`  | `4`       | Số lần gọi upstream tối đa cho mỗi yêu cầu |
+| `CODEBUDDY_LOG`           | bật       | Đặt `0` để tắt log vận hành                |
 
 Khi upstream báo mô hình bận, proxy trả HTTP `529` kèm `x-should-retry: true` để Claude Code tự thử lại. Lỗi hết hạn mức `6004` trả HTTP `429` kèm `Retry-After` và không thử lại.
 
 ### 2. Cursor / Cline / Windsurf / Aider
+
 - **Base URL / API Base**: `http://localhost:8088/v1`
 - **API Key**: `sk-codebuddy` (hoặc bất kỳ chuỗi ký tự nào)
 - **Model**: `glm-5.2`, `minimax-m3`, `deepseek-v4-pro`, `deepseek-v4.1-flash`, `kimi-k2.7`...
@@ -91,6 +100,7 @@ Chạy: `codex -p codebuddy`
 - Đã kiểm chứng với Codex CLI `0.167.0`: đọc/ghi tệp, gọi shell, `apply_patch`, multi-turn và `codex exec resume`.
 
 ### 4. Curl
+
 ```bash
 curl http://localhost:8088/v1/chat/completions \
   -H "Content-Type: application/json" \

@@ -1,0 +1,262 @@
+/* Kiểu cho trang chat playground */
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-3);
+  height: calc(100dvh - 64px - 72px - var(--md-space-8));
+  min-height: 480px;
+}
+
+@media (min-width: 840px) {
+  .chat {
+    height: calc(100dvh - 64px - var(--md-space-12));
+  }
+}
+
+.chat__toolbar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--md-space-3);
+  padding: var(--md-space-3) var(--md-space-4);
+  border-radius: var(--md-shape-md);
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  flex: none;
+}
+
+.chat__toolbar .field__control {
+  min-height: 40px;
+}
+
+.chat__prompt-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--md-space-2);
+  width: 100%;
+  padding: var(--md-space-2) var(--md-space-3);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-sm);
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  font-size: var(--md-typescale-label-large-size);
+  font-weight: 500;
+  cursor: pointer;
+  flex: none;
+}
+
+.chat__prompt-toggle:hover {
+  background: color-mix(in srgb, var(--md-on-surface) 6%, transparent);
+}
+
+.chat__prompt-body {
+  padding: var(--md-space-3);
+  border: 1px solid var(--md-outline-variant);
+  border-top: none;
+  border-radius: 0 0 var(--md-shape-sm) var(--md-shape-sm);
+  background: var(--md-surface-container-low);
+}
+
+.chat__messages {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-4);
+  padding: var(--md-space-2) var(--md-space-1);
+  scroll-behavior: smooth;
+}
+
+.msg {
+  display: flex;
+  gap: var(--md-space-3);
+  align-items: flex-start;
+}
+
+.msg--user {
+  flex-direction: row-reverse;
+}
+
+.msg__avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: var(--md-shape-full);
+  font-size: var(--md-typescale-label-medium-size);
+  font-weight: 600;
+}
+
+.msg--assistant .msg__avatar {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.msg--user .msg__avatar {
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+}
+
+.msg__body {
+  min-width: 0;
+  max-width: min(720px, 88%);
+}
+
+.msg--user .msg__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.msg__bubble {
+  padding: var(--md-space-3) var(--md-space-4);
+  border-radius: var(--md-shape-lg);
+  background: var(--md-surface-container-high);
+  overflow-wrap: anywhere;
+}
+
+.msg--user .msg__bubble {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border-bottom-right-radius: var(--md-shape-xs);
+}
+
+.msg--assistant .msg__bubble {
+  border-bottom-left-radius: var(--md-shape-xs);
+}
+
+.msg__bubble--error {
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
+}
+
+.msg__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  margin-top: 6px;
+  font-size: var(--md-typescale-body-small-size);
+  color: var(--md-on-surface-variant);
+}
+
+/* Định dạng nội dung Markdown trong bong bóng */
+.md-h1 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 10px 0 6px;
+}
+.md-h2 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 8px 0 4px;
+}
+.md-h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 6px 0 4px;
+}
+.md-list {
+  margin: 6px 0;
+  padding-left: 20px;
+}
+.md-quote {
+  margin: 6px 0;
+  padding-left: var(--md-space-3);
+  border-left: 3px solid var(--md-outline);
+  color: var(--md-on-surface-variant);
+}
+
+.md-code {
+  margin: var(--md-space-2) 0;
+  border-radius: var(--md-shape-sm);
+  background: var(--md-code-surface);
+  border: 1px solid var(--md-code-border);
+  overflow: hidden;
+}
+
+.md-code__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--md-space-2);
+  padding: 2px var(--md-space-2) 2px var(--md-space-3);
+  border-bottom: 1px solid var(--md-code-border);
+  font-size: var(--md-typescale-label-small-size);
+  color: var(--md-on-surface-variant);
+  font-family: var(--md-font-mono);
+}
+
+.md-copy {
+  border: none;
+  background: none;
+  color: var(--md-primary);
+  font-size: var(--md-typescale-label-medium-size);
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: var(--md-shape-xs);
+}
+
+.md-copy:hover {
+  background: color-mix(in srgb, var(--md-primary) 10%, transparent);
+}
+
+.md-code pre {
+  margin: 0;
+  padding: var(--md-space-3);
+  overflow-x: auto;
+}
+
+.md-code code {
+  background: none;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* Ô soạn tin */
+.chat__composer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--md-space-2);
+  padding: var(--md-space-2);
+  border-radius: var(--md-shape-xl);
+  border: 1px solid var(--md-outline-variant);
+  background: var(--md-surface-container-low);
+  flex: none;
+}
+
+.chat__composer:focus-within {
+  border-color: var(--md-primary);
+}
+
+.chat__input {
+  flex: 1;
+  min-height: 44px;
+  max-height: 160px;
+  padding: var(--md-space-3) var(--md-space-4);
+  border: none;
+  border-radius: var(--md-shape-lg);
+  background: transparent;
+  resize: none;
+  outline: none;
+  line-height: var(--md-typescale-body-large-line);
+}
+
+.chat__send {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--md-space-4);
+}
+
+/* Bong bóng chào mừng */
+.chat__hint {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  font-size: var(--md-typescale-body-small-size);
+  color: var(--md-on-surface-variant);
+  padding: 0 var(--md-space-1);
+}

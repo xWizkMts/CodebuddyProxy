@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="vi" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Bảng điều khiển CodeBuddy Proxy: đăng nhập OAuth, hạn mức và cấu hình client."
+    />
+    <title>CodeBuddy Proxy</title>
+    <script>
+      // Áp dụng chủ đề đã lưu trước khi render để tránh nháy màu
+      try {
+        const stored = localStorage.getItem("cb-theme");
+        const prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
+        const theme =
+          stored === "light" || stored === "dark" ? stored : prefersLight ? "light" : "dark";
+        document.documentElement.dataset.theme = theme;
+      } catch {
+        document.documentElement.dataset.theme = "dark";
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

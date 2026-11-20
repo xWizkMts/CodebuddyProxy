@@ -7,7 +7,13 @@ import { PORT, HOST, CODEBUDDY_GLOBAL } from "./config.js";
 import { getAuth, clearAuth } from "./storage.js";
 import { requestOAuthState, pollOAuthToken } from "./oauth.js";
 import { fetchCodeBuddyUsage } from "./usage.js";
-import { executeChatProxy, callCodeBuddyUpstream, aggregateSseStream, parseCodeBuddyError, mapAnthropicErrorType } from "./executor.js";
+import {
+  executeChatProxy,
+  callCodeBuddyUpstream,
+  aggregateSseStream,
+  parseCodeBuddyError,
+  mapAnthropicErrorType
+} from "./executor.js";
 import { logInfo, logWarn, shorten } from "./logger.js";
 import {
   translateClaudeToOpenAI,
@@ -15,10 +21,7 @@ import {
   streamOpenAIToClaudeSse,
   estimateAnthropicInputTokens
 } from "./translator.js";
-import {
-  translateResponsesToOpenAI,
-  translateOpenAIToResponses
-} from "./responses.js";
+import { translateResponsesToOpenAI, translateOpenAIToResponses } from "./responses.js";
 import { sendResponsesError, streamOpenAIToResponsesSse } from "./responses-stream.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -46,7 +49,15 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.static(path.join(__dirname, "..", "public")));
+app.use(express.static(path.join(__dirname, "..", "dist")));
+
+// Báo lỗi rõ ràng khi giao diện chưa được build
+app.get("/", (req, res) => {
+  res
+    .status(503)
+    .type("text/plain")
+    .send("Giao diện chưa được build. Chạy `npm run build` rồi khởi động lại máy chủ.");
+});
 
 // Tóm tắt yêu cầu để ghi log mà không lộ nội dung hội thoại
 function summarizeRequestBody(body) {
@@ -66,14 +77,18 @@ app.use((req, res, next) => {
   const summary = summarizeRequestBody(req.body);
   logInfo("Request", `${req.method} ${req.path}${summary ? ` · ${summary}` : ""}`);
   res.on("finish", () => {
-    logInfo("Response", `${req.method} ${req.path} · ${res.statusCode} · ${Date.now() - startedAt}ms`);
+    logInfo(
+      "Response",
+      `${req.method} ${req.path} · ${res.statusCode} · ${Date.now() - startedAt}ms`
+    );
   });
   next();
 });
 
 // Gắn các header gợi ý thời điểm thử lại cho phản hồi lỗi
 function applyRetryHeaders(res, status, parsed) {
-  const retryable = parsed?.retryable === true ||
+  const retryable =
+    parsed?.retryable === true ||
     (parsed?.retryable !== false && [500, 502, 503, 504, 529].includes(status));
   res.setHeader("x-should-retry", retryable ? "true" : "false");
 
@@ -176,10 +191,12 @@ function buildModelEntry(id, displayName) {
 // Trả về danh sách mô hình theo chuẩn OpenAI cho Claude Code và các SDK
 function handleModelsList(req, res) {
   const entries = CODEBUDDY_GLOBAL.models.map((m) => buildModelEntry(m.id, m.name || m.id));
-  const gatewayEntries = CODEBUDDY_GLOBAL.models.map((m) => buildModelEntry(
-    `${CODEBUDDY_GLOBAL.gatewayModelPrefix}${m.id}`,
-    `${m.name || m.id} (CodeBuddy)`
-  ));
+  const gatewayEntries = CODEBUDDY_GLOBAL.models.map((m) =>
+    buildModelEntry(
+      `${CODEBUDDY_GLOBAL.gatewayModelPrefix}${m.id}`,
+      `${m.name || m.id} (CodeBuddy)`
+    )
+  );
 
   res.json({ object: "list", data: [...entries, ...gatewayEntries] });
 }
@@ -283,12 +300,14 @@ app.post("/v1/responses", async (req, res) => {
 
   try {
     const openAIJson = await aggregateSseStream(response.body, requestedModel);
-    res.json(translateOpenAIToResponses(openAIJson, requestedModel, {
-      instructions: typeof body.instructions === "string" ? body.instructions : null,
-      tools: body.tools || [],
-      toolChoice: body.tool_choice,
-      parallelToolCalls: body.parallel_tool_calls
-    }));
+    res.json(
+      translateOpenAIToResponses(openAIJson, requestedModel, {
+        instructions: typeof body.instructions === "string" ? body.instructions : null,
+        tools: body.tools || [],
+        toolChoice: body.tool_choice,
+        parallelToolCalls: body.parallel_tool_calls
+      })
+    );
   } catch (err) {
     const status = err?.status || 502;
     return sendResponsesError(res, status, {
@@ -301,7 +320,9 @@ app.post("/v1/responses", async (req, res) => {
 
 // Khởi chạy máy chủ HTTP lắng nghe các kết nối tới
 const server = app.listen(PORT, HOST, () => {
-  console.log(`[CodeBuddy Proxy] Đang chạy tại http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PORT}`);
+  console.log(
+    `[CodeBuddy Proxy] Đang chạy tại http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PORT}`
+  );
   console.log(`[CodeBuddy Proxy] Giao diện đăng nhập OAuth: http://localhost:${PORT}`);
   console.log(`[CodeBuddy Proxy] OpenAI Endpoint: http://localhost:${PORT}/v1/chat/completions`);
   console.log(`[CodeBuddy Proxy] Anthropic Endpoint: http://localhost:${PORT}/v1/messages`);

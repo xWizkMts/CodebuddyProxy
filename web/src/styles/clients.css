@@ -1,0 +1,84 @@
+/* Kiểu cho trang tích hợp client */
+
+.clients {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-4);
+}
+
+/* Thanh chọn client kiểu segmented button */
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--md-space-1);
+  padding: var(--md-space-1);
+  border-radius: var(--md-shape-full);
+  background: var(--md-surface-container);
+}
+
+.segmented__item {
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: 0 var(--md-space-4);
+  border: none;
+  border-radius: var(--md-shape-full);
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  font-size: var(--md-typescale-label-large-size);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--md-motion-short),
+    color var(--md-motion-short);
+}
+
+.segmented__item:hover {
+  background: color-mix(in srgb, var(--md-on-surface) 6%, transparent);
+}
+
+.segmented__item[aria-selected="true"] {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.client-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-3);
+}
+
+.client-panel__desc {
+  font-size: var(--md-typescale-body-medium-size);
+  line-height: var(--md-typescale-body-medium-line);
+  color: var(--md-on-surface-variant);
+  max-width: 72ch;
+}
+
+/* Hàng chọn shell cho Claude Code */
+.shell-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--md-space-2);
+}
+
+/* Lưới thông số dạng nhãn - giá trị */
+.spec-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--md-space-2) var(--md-space-4);
+  padding: var(--md-space-4);
+  border-radius: var(--md-shape-sm);
+  background: var(--md-surface-container);
+  font-size: var(--md-typescale-body-medium-size);
+}
+
+.spec-list dt {
+  color: var(--md-on-surface-variant);
+}
+
+.spec-list dd {
+  margin: 0;
+  font-family: var(--md-font-mono);
+  overflow-wrap: anywhere;
+}

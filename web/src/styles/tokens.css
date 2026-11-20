@@ -1,0 +1,179 @@
+/* Design token Material Design 3: màu ngữ nghĩa, kiểu chữ, hình dạng, độ cao */
+
+:root {
+  /* Kiểu chữ M3 */
+  --md-font-plain:
+    "Roboto", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --md-font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
+
+  --md-typescale-headline-medium-size: 28px;
+  --md-typescale-headline-medium-line: 36px;
+  --md-typescale-headline-small-size: 24px;
+  --md-typescale-headline-small-line: 32px;
+  --md-typescale-title-large-size: 22px;
+  --md-typescale-title-large-line: 28px;
+  --md-typescale-title-medium-size: 16px;
+  --md-typescale-title-medium-line: 24px;
+  --md-typescale-title-small-size: 14px;
+  --md-typescale-title-small-line: 20px;
+  --md-typescale-body-large-size: 16px;
+  --md-typescale-body-large-line: 24px;
+  --md-typescale-body-medium-size: 14px;
+  --md-typescale-body-medium-line: 20px;
+  --md-typescale-body-small-size: 12px;
+  --md-typescale-body-small-line: 16px;
+  --md-typescale-label-large-size: 14px;
+  --md-typescale-label-large-line: 20px;
+  --md-typescale-label-medium-size: 12px;
+  --md-typescale-label-medium-line: 16px;
+  --md-typescale-label-small-size: 11px;
+  --md-typescale-label-small-line: 16px;
+
+  /* Hình dạng M3 */
+  --md-shape-xs: 4px;
+  --md-shape-sm: 8px;
+  --md-shape-md: 12px;
+  --md-shape-lg: 16px;
+  --md-shape-xl: 28px;
+  --md-shape-full: 9999px;
+
+  /* Khoảng cách theo bội số 4 */
+  --md-space-1: 4px;
+  --md-space-2: 8px;
+  --md-space-3: 12px;
+  --md-space-4: 16px;
+  --md-space-5: 20px;
+  --md-space-6: 24px;
+  --md-space-8: 32px;
+  --md-space-12: 48px;
+
+  /* Độ cao: M3 dùng bóng mờ rất nhẹ */
+  --md-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px 1px rgba(0, 0, 0, 0.15);
+  --md-elevation-3: 0 4px 8px 3px rgba(0, 0, 0, 0.15), 0 1px 3px rgba(0, 0, 0, 0.3);
+
+  /* Chuyển động M3 (emphasized / standard) */
+  --md-motion-short: 150ms cubic-bezier(0.2, 0, 0, 1);
+  --md-motion-medium: 250ms cubic-bezier(0.2, 0, 0, 1);
+  --md-motion-long: 400ms cubic-bezier(0.05, 0.7, 0.1, 1);
+  --md-easing-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
+}
+
+/* Bảng màu tối (mặc định) */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --md-primary: #a8c7fa;
+  --md-on-primary: #062e6f;
+  --md-primary-container: #0842a0;
+  --md-on-primary-container: #d3e3fd;
+
+  --md-secondary: #bfc6dc;
+  --md-on-secondary: #293042;
+  --md-secondary-container: #3f4759;
+  --md-on-secondary-container: #dbe2f9;
+
+  --md-tertiary: #a6d9c9;
+  --md-on-tertiary: #00382c;
+  --md-tertiary-container: #005142;
+  --md-on-tertiary-container: #c2f0e0;
+
+  --md-error: #ffb4ab;
+  --md-on-error: #690005;
+  --md-error-container: #93000a;
+  --md-on-error-container: #ffdad6;
+
+  --md-surface: #111318;
+  --md-on-surface: #e2e2e9;
+  --md-on-surface-variant: #c4c6d0;
+  --md-surface-dim: #111318;
+  --md-surface-bright: #37393e;
+
+  --md-surface-container-lowest: #0c0e13;
+  --md-surface-container-low: #191c20;
+  --md-surface-container: #1d2024;
+  --md-surface-container-high: #282a2f;
+  --md-surface-container-highest: #33353a;
+
+  --md-outline: #8e9099;
+  --md-outline-variant: #44474e;
+
+  --md-inverse-surface: #e2e2e9;
+  --md-inverse-on-surface: #2e3036;
+  --md-inverse-primary: #0b57d0;
+
+  --md-scrim: rgba(0, 0, 0, 0.55);
+
+  /* Vai trò bổ trợ cho trạng thái thành công / cảnh báo */
+  --md-success: #6dd58c;
+  --md-on-success: #00391b;
+  --md-success-container: #00522b;
+  --md-on-success-container: #89f8a6;
+
+  --md-warning: #fdd663;
+  --md-on-warning: #3d2e00;
+  --md-warning-container: #574400;
+  --md-on-warning-container: #ffe08a;
+
+  --md-code-surface: #0c0e13;
+  --md-code-border: #3a3d44;
+}
+
+/* Bảng màu sáng */
+[data-theme="light"] {
+  color-scheme: light;
+
+  --md-primary: #0b57d0;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #d3e3fd;
+  --md-on-primary-container: #041e49;
+
+  --md-secondary: #565e71;
+  --md-on-secondary: #ffffff;
+  --md-secondary-container: #dae2f9;
+  --md-on-secondary-container: #131c2b;
+
+  --md-tertiary: #006b5a;
+  --md-on-tertiary: #ffffff;
+  --md-tertiary-container: #7ff8dc;
+  --md-on-tertiary-container: #00201a;
+
+  --md-error: #ba1a1a;
+  --md-on-error: #ffffff;
+  --md-error-container: #ffdad6;
+  --md-on-error-container: #410002;
+
+  --md-surface: #faf9fd;
+  --md-on-surface: #1a1c1e;
+  --md-on-surface-variant: #44474f;
+  --md-surface-dim: #dad9de;
+  --md-surface-bright: #faf9fd;
+
+  --md-surface-container-lowest: #ffffff;
+  --md-surface-container-low: #f4f3f7;
+  --md-surface-container: #eeedf1;
+  --md-surface-container-high: #e8e7ec;
+  --md-surface-container-highest: #e2e2e6;
+
+  --md-outline: #74777f;
+  --md-outline-variant: #c4c6d0;
+
+  --md-inverse-surface: #2f3033;
+  --md-inverse-on-surface: #f1f0f4;
+  --md-inverse-primary: #a8c7fa;
+
+  --md-scrim: rgba(0, 0, 0, 0.35);
+
+  --md-success: #146c2e;
+  --md-on-success: #ffffff;
+  --md-success-container: #a6f4b8;
+  --md-on-success-container: #002108;
+
+  --md-warning: #8f5000;
+  --md-on-warning: #ffffff;
+  --md-warning-container: #ffdcbe;
+  --md-on-warning-container: #2e1500;
+
+  --md-code-surface: #f4f3f7;
+  --md-code-border: #c4c6d0;
+}
