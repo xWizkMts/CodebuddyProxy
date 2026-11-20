@@ -6,15 +6,13 @@ import { logInfo, logWarn, shorten } from "./logger.js";
 // Tạo chuỗi UUID v5 chuẩn RFC-4122 dựa trên khóa phiên làm việc
 function stableUuidFrom(key) {
   const hash = createHash("sha1").update(key).digest("hex");
-  const timeHigh = ((parseInt(hash.slice(12, 16), 16) & 0x0fff) | 0x5000).toString(16).padStart(4, "0");
-  const clockSeq = ((parseInt(hash.slice(16, 20), 16) & 0x3fff) | 0x8000).toString(16).padStart(4, "0");
-  return [
-    hash.slice(0, 8),
-    hash.slice(8, 12),
-    timeHigh,
-    clockSeq,
-    hash.slice(20, 32)
-  ].join("-");
+  const timeHigh = ((parseInt(hash.slice(12, 16), 16) & 0x0fff) | 0x5000)
+    .toString(16)
+    .padStart(4, "0");
+  const clockSeq = ((parseInt(hash.slice(16, 20), 16) & 0x3fff) | 0x8000)
+    .toString(16)
+    .padStart(4, "0");
+  return [hash.slice(0, 8), hash.slice(8, 12), timeHigh, clockSeq, hash.slice(20, 32)].join("-");
 }
 
 // Đọc giá trị header không phân biệt chữ hoa chữ thường
@@ -42,7 +40,8 @@ function writeHeader(headers, name, value) {
 
 // Gắn đầy đủ họ header xác thực kênh X-Conversation-* chuẩn 9router
 export function withConversationHeaders(headers, body = null) {
-  const sessionKey = (typeof body?.session_id === "string" && body.session_id) ||
+  const sessionKey =
+    (typeof body?.session_id === "string" && body.session_id) ||
     (typeof body?.prompt_cache_key === "string" && body.prompt_cache_key) ||
     (typeof body?.conversation_id === "string" && body.conversation_id) ||
     null;
@@ -51,21 +50,29 @@ export function withConversationHeaders(headers, body = null) {
     ? body.messages.find((m) => m?.role === "user")
     : null;
 
-  const userText = typeof firstUser?.content === "string"
-    ? firstUser.content
-    : Array.isArray(firstUser?.content)
-      ? firstUser.content.map((b) => (b && typeof b.text === "string" ? b.text : "")).join("\n")
-      : "";
+  const userText =
+    typeof firstUser?.content === "string"
+      ? firstUser.content
+      : Array.isArray(firstUser?.content)
+        ? firstUser.content.map((b) => (b && typeof b.text === "string" ? b.text : "")).join("\n")
+        : "";
 
   const conversationKey = sessionKey || (userText ? `cbai:${userText}` : null);
 
   if (!readHeader(headers, "X-Conversation-ID")) {
-    writeHeader(headers, "X-Conversation-ID", conversationKey ? stableUuidFrom(conversationKey) : randomUUID());
+    writeHeader(
+      headers,
+      "X-Conversation-ID",
+      conversationKey ? stableUuidFrom(conversationKey) : randomUUID()
+    );
   }
   if (!readHeader(headers, "X-Conversation-Request-ID")) {
     writeHeader(headers, "X-Conversation-Request-ID", randomUUID());
   }
-  const messageId = readHeader(headers, "X-Conversation-Message-ID") || readHeader(headers, "X-Request-ID") || randomUUID();
+  const messageId =
+    readHeader(headers, "X-Conversation-Message-ID") ||
+    readHeader(headers, "X-Request-ID") ||
+    randomUUID();
   if (!readHeader(headers, "X-Conversation-Message-ID")) {
     writeHeader(headers, "X-Conversation-Message-ID", messageId);
   }
@@ -160,7 +167,8 @@ export function transformCodeBuddyRequest(body) {
   transformed.messages = [{ role: "system", content: "You are CodeBuddy Code." }];
 
   for (const message of source) {
-    if (!message || typeof message !== "object" || ["system", "developer"].includes(message.role)) continue;
+    if (!message || typeof message !== "object" || ["system", "developer"].includes(message.role))
+      continue;
     if (message.role === "user" && typeof message.content === "string") {
       transformed.messages.push({ ...message, content: [{ type: "text", text: message.content }] });
     } else {
@@ -173,7 +181,8 @@ export function transformCodeBuddyRequest(body) {
 
 // Mã lỗi CodeBuddy báo mô hình đang bận hoặc phải xếp hàng chờ
 const BUSY_ERROR_CODES = new Set([6020, 6021, 6022]);
-const BUSY_MESSAGE_PATTERN = /模型繁忙|繁忙|繁忙度|排队|队列已满|当前使用人数过多|人数较多|负载较高|模型负载|model\s*(?:is\s*)?(?:currently\s*)?busy|server\s*busy|system\s*busy|queue\s*(?:is\s*)?full|too\s*many\s*(?:requests|users)|temporarily\s*unavailable|overloaded|please\s+try\s+again\s+later/i;
+const BUSY_MESSAGE_PATTERN =
+  /模型繁忙|繁忙|繁忙度|排队|队列已满|当前使用人数过多|人数较多|负载较高|模型负载|model\s*(?:is\s*)?(?:currently\s*)?busy|server\s*busy|system\s*busy|queue\s*(?:is\s*)?full|too\s*many\s*(?:requests|users)|temporarily\s*unavailable|overloaded|please\s+try\s+again\s+later/i;
 const RETRYABLE_HTTP_STATUSES = new Set([500, 502, 503, 504, 529]);
 
 // Đọc số lần thử upstream tối đa từ biến môi trường
@@ -200,9 +209,11 @@ export function extractSseErrorFrame(chunk) {
       displayTips: error?.displayTips || chunk.displayTips
     };
   }
-  const code = typeof chunk.code === "string" && /^\d+$/.test(chunk.code) ? Number(chunk.code) : chunk.code;
+  const code =
+    typeof chunk.code === "string" && /^\d+$/.test(chunk.code) ? Number(chunk.code) : chunk.code;
   if (!chunk.choices && Number.isFinite(code) && code !== 0 && code !== 200) return chunk;
-  if (!chunk.choices && typeof chunk.msg === "string" && BUSY_MESSAGE_PATTERN.test(chunk.msg)) return chunk;
+  if (!chunk.choices && typeof chunk.msg === "string" && BUSY_MESSAGE_PATTERN.test(chunk.msg))
+    return chunk;
   return null;
 }
 
@@ -240,7 +251,11 @@ function rebuildResponseStream(response, reader, firstRead) {
       return reader.cancel(reason);
     }
   });
-  return new Response(stream, { status: response.status, statusText: response.statusText, headers: response.headers });
+  return new Response(stream, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers
+  });
 }
 
 // Đọc trước luồng 200 OK để phát hiện lỗi mô hình bận trả trong thân SSE
@@ -261,7 +276,10 @@ async function inspectResponseBody(response, timeoutMs = 8000) {
   }
 
   if (first.done) {
-    return { errorText: JSON.stringify({ msg: "CodeBuddy trả về luồng dữ liệu rỗng" }), errorStatus: 502 };
+    return {
+      errorText: JSON.stringify({ msg: "CodeBuddy trả về luồng dữ liệu rỗng" }),
+      errorStatus: 502
+    };
   }
 
   const frame = findErrorFrameInText(new TextDecoder().decode(first.value, { stream: true }));
@@ -289,7 +307,11 @@ export function parseCodeBuddyError(status, bodyText) {
         const match = /(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})(?:\s*UTC\+?([0-9:]+))?/i.exec(msg);
         if (match) {
           const tz = match[3]
-            ? (match[3].includes(":") ? (match[3].startsWith("+") ? match[3] : `+${match[3]}`) : `+${match[3].padStart(2, "0")}:00`)
+            ? match[3].includes(":")
+              ? match[3].startsWith("+")
+                ? match[3]
+                : `+${match[3]}`
+              : `+${match[3].padStart(2, "0")}:00`
             : "+08:00";
           const resetDate = new Date(`${match[1]}T${match[2]}${tz}`);
           if (!Number.isNaN(resetDate.getTime())) resetsAtMs = resetDate.getTime();
@@ -331,12 +353,16 @@ export function parseCodeBuddyError(status, bodyText) {
         status: status === 200 ? 502 : status,
         code,
         retryable: status === 200 ? true : RETRYABLE_HTTP_STATUSES.has(status),
-        message: displayMsg ? `${msg}: ${displayMsg}` : (msg || `HTTP ${status}: ${bodyText}`)
+        message: displayMsg ? `${msg}: ${displayMsg}` : msg || `HTTP ${status}: ${bodyText}`
       };
     } catch {}
   }
   const effectiveStatus = status === 200 ? 502 : status;
-  return { status: effectiveStatus, retryable: RETRYABLE_HTTP_STATUSES.has(effectiveStatus), message: bodyText || `HTTP ${status}` };
+  return {
+    status: effectiveStatus,
+    retryable: RETRYABLE_HTTP_STATUSES.has(effectiveStatus),
+    message: bodyText || `HTTP ${status}`
+  };
 }
 
 // Xác định lỗi upstream có được phép thử lại hay không
@@ -364,7 +390,11 @@ export async function callCodeBuddyUpstream(openAIBody) {
   let lastResult = null;
 
   if (!token) {
-    return { ok: false, status: 401, errorText: JSON.stringify({ msg: "Chưa đăng nhập tài khoản CodeBuddy Global" }) };
+    return {
+      ok: false,
+      status: 401,
+      errorText: JSON.stringify({ msg: "Chưa đăng nhập tài khoản CodeBuddy Global" })
+    };
   }
 
   const executeFetch = async (authToken) => {
@@ -404,15 +434,24 @@ export async function callCodeBuddyUpstream(openAIBody) {
         const errorText = await response.text();
         const parsed = parseCodeBuddyError(response.status, errorText);
         lastResult = { ok: false, status: parsed.status, errorText, parsed };
-        logWarn("Upstream", `${model} · lần ${attempt}/${maxAttempts} · HTTP ${response.status} · ${shorten(parsed.message, 160)}`);
+        logWarn(
+          "Upstream",
+          `${model} · lần ${attempt}/${maxAttempts} · HTTP ${response.status} · ${shorten(parsed.message, 160)}`
+        );
       } else {
         const inspected = await inspectResponseBody(response);
         if (inspected.errorText) {
           const parsed = parseCodeBuddyError(inspected.errorStatus || 200, inspected.errorText);
           lastResult = { ok: false, status: parsed.status, errorText: inspected.errorText, parsed };
-          logWarn("Upstream", `${model} · lần ${attempt}/${maxAttempts} · lỗi trong luồng SSE · ${shorten(parsed.message, 160)}`);
+          logWarn(
+            "Upstream",
+            `${model} · lần ${attempt}/${maxAttempts} · lỗi trong luồng SSE · ${shorten(parsed.message, 160)}`
+          );
         } else {
-          logInfo("Upstream", `${model} · lần ${attempt}/${maxAttempts} · 200 OK · ${Date.now() - startedAt}ms`);
+          logInfo(
+            "Upstream",
+            `${model} · lần ${attempt}/${maxAttempts} · 200 OK · ${Date.now() - startedAt}ms`
+          );
           return { ok: true, response: inspected.response, attempts: attempt };
         }
       }
@@ -424,7 +463,12 @@ export async function callCodeBuddyUpstream(openAIBody) {
         retryable: true,
         message: `Không kết nối được CodeBuddy: ${message}`
       };
-      lastResult = { ok: false, status: parsed.status, errorText: JSON.stringify({ msg: message }), parsed };
+      lastResult = {
+        ok: false,
+        status: parsed.status,
+        errorText: JSON.stringify({ msg: message }),
+        parsed
+      };
       logWarn("Upstream", `${model} · lần ${attempt}/${maxAttempts} · ${message}`);
     }
 
@@ -443,7 +487,13 @@ export function isNonEmptyString(value) {
 }
 
 // Danh sách lý do kết thúc hợp lệ theo chuẩn OpenAI
-const VALID_FINISH_REASONS = new Set(["stop", "length", "tool_calls", "content_filter", "function_call"]);
+const VALID_FINISH_REASONS = new Set([
+  "stop",
+  "length",
+  "tool_calls",
+  "content_filter",
+  "function_call"
+]);
 
 // Chuẩn hóa lý do kết thúc về tập giá trị hợp lệ của OpenAI, mặc định "stop"
 export function normalizeFinishReason(value) {
@@ -468,8 +518,11 @@ function normalizeDelta(delta) {
   for (const field of NON_STANDARD_DELTA_FIELDS) {
     if (!(field in delta)) continue;
     const value = delta[field];
-    const isEmpty = value === null || value === undefined || value === ""
-      || (typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0);
+    const isEmpty =
+      value === null ||
+      value === undefined ||
+      value === "" ||
+      (typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0);
     if (isEmpty) {
       delete delta[field];
       changed = true;
@@ -491,7 +544,11 @@ function normalizeDelta(delta) {
           delete call.function.name;
           changed = true;
         }
-        if (call.function && typeof call.function === "object" && Object.keys(call.function).length === 0) {
+        if (
+          call.function &&
+          typeof call.function === "object" &&
+          Object.keys(call.function).length === 0
+        ) {
           delete call.function;
           changed = true;
         }
@@ -532,7 +589,8 @@ export function normalizeSseDataLine(dataStr) {
 
 // Ánh xạ mã trạng thái lỗi sang loại lỗi chuẩn Anthropic
 export function mapAnthropicErrorType(status) {
-  if (status === 529 || status === 502 || status === 503 || status === 504) return "overloaded_error";
+  if (status === 529 || status === 502 || status === 503 || status === 504)
+    return "overloaded_error";
   if (status === 429) return "rate_limit_error";
   if (status === 401) return "authentication_error";
   if (status === 403) return "permission_error";
@@ -594,7 +652,11 @@ export async function aggregateSseStream(responseStream, originalModel) {
               for (const tc of delta.tool_calls) {
                 const idx = tc.index ?? 0;
                 if (!toolCallsMap.has(idx)) {
-                  toolCallsMap.set(idx, { id: tc.id || `call_${randomUUID().slice(0, 8)}`, type: "function", function: { name: "", arguments: "" } });
+                  toolCallsMap.set(idx, {
+                    id: tc.id || `call_${randomUUID().slice(0, 8)}`,
+                    type: "function",
+                    function: { name: "", arguments: "" }
+                  });
                 }
                 const target = toolCallsMap.get(idx);
                 if (tc.id) target.id = tc.id;
@@ -646,7 +708,10 @@ export async function executeChatProxy(req, res, clientWantsStream, requestedBod
     if (parsed.retryAfterMs) {
       res.setHeader("Retry-After", String(Math.max(1, Math.ceil(parsed.retryAfterMs / 1000))));
     }
-    logWarn("Proxy", `OpenAI ${req.path} · HTTP ${parsed.status} · ${shorten(parsed.message, 160)}`);
+    logWarn(
+      "Proxy",
+      `OpenAI ${req.path} · HTTP ${parsed.status} · ${shorten(parsed.message, 160)}`
+    );
     return res.json({
       error: {
         message: parsed.message,
@@ -659,7 +724,9 @@ export async function executeChatProxy(req, res, clientWantsStream, requestedBod
   const response = upstream.response;
   if (!response.body) {
     res.setHeader("x-should-retry", "true");
-    return res.status(502).json({ error: { message: "Không nhận được luồng dữ liệu từ CodeBuddy", type: "bad_gateway" } });
+    return res.status(502).json({
+      error: { message: "Không nhận được luồng dữ liệu từ CodeBuddy", type: "bad_gateway" }
+    });
   }
 
   if (clientWantsStream) {
@@ -700,15 +767,24 @@ export async function executeChatProxy(req, res, clientWantsStream, requestedBod
     }
   } else {
     try {
-      const jsonResponse = await aggregateSseStream(response.body, requestedBody.model || "glm-5.2");
+      const jsonResponse = await aggregateSseStream(
+        response.body,
+        requestedBody.model || "glm-5.2"
+      );
       res.json(jsonResponse);
     } catch (err) {
       const status = err?.status || 502;
-      logWarn("Proxy", `Tổng hợp phản hồi thất bại · HTTP ${status} · ${shorten(err.message, 160)}`);
+      logWarn(
+        "Proxy",
+        `Tổng hợp phản hồi thất bại · HTTP ${status} · ${shorten(err.message, 160)}`
+      );
       res.status(status);
       res.setHeader("x-should-retry", err?.retryable === true ? "true" : "false");
       if (err?.resetsAtMs) {
-        res.setHeader("Retry-After", String(Math.max(1, Math.ceil((err.resetsAtMs - Date.now()) / 1000))));
+        res.setHeader(
+          "Retry-After",
+          String(Math.max(1, Math.ceil((err.resetsAtMs - Date.now()) / 1000)))
+        );
       }
       res.json({
         error: {

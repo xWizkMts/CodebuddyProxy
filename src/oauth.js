@@ -55,7 +55,11 @@ export async function pollOAuthToken(state) {
   });
 
   if (!response.ok) {
-    return { success: false, pending: false, error: `Lỗi kết nối kiểm tra mã (${response.status})` };
+    return {
+      success: false,
+      pending: false,
+      error: `Lỗi kết nối kiểm tra mã (${response.status})`
+    };
   }
 
   const data = await response.json();
@@ -78,7 +82,11 @@ export async function pollOAuthToken(state) {
   }
 
   if (data.code === 11217) {
-    return { success: false, pending: true, message: "Đang chờ người dùng đăng nhập trong trình duyệt" };
+    return {
+      success: false,
+      pending: true,
+      message: "Đang chờ người dùng đăng nhập trong trình duyệt"
+    };
   }
 
   return { success: false, pending: false, error: data.msg || "Lỗi xác thực không xác định" };

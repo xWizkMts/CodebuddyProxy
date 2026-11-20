@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { extractSseErrorFrame, parseCodeBuddyError, mapAnthropicErrorType, isNonEmptyString } from "./executor.js";
+import {
+  extractSseErrorFrame,
+  parseCodeBuddyError,
+  mapAnthropicErrorType,
+  isNonEmptyString
+} from "./executor.js";
 import { logInfo, logWarn, shorten } from "./logger.js";
 
 // Loại bỏ dòng tiêu đề thanh toán mà Anthropic SDK chèn vào system prompt
@@ -44,8 +49,8 @@ function convertToolResult(block, parts) {
         if (image) resultImages.push(image);
       }
     }
-    resultContent = textParts.join("\n")
-      || (resultImages.length > 0 ? "" : JSON.stringify(block.content));
+    resultContent =
+      textParts.join("\n") || (resultImages.length > 0 ? "" : JSON.stringify(block.content));
   } else if (block.content !== undefined && block.content !== null) {
     resultContent = JSON.stringify(block.content);
   }
@@ -94,7 +99,8 @@ function convertClaudeMessage(msg) {
         type: "function",
         function: {
           name: block.name,
-          arguments: typeof block.input === "string" ? block.input : JSON.stringify(block.input || {})
+          arguments:
+            typeof block.input === "string" ? block.input : JSON.stringify(block.input || {})
         }
       });
     } else if (block.type === "tool_result") {
@@ -124,7 +130,8 @@ function convertClaudeMessage(msg) {
 function fixMissingToolResponses(messages) {
   for (let i = 0; i < messages.length; i++) {
     const msg = messages[i];
-    if (msg.role !== "assistant" || !Array.isArray(msg.tool_calls) || msg.tool_calls.length === 0) continue;
+    if (msg.role !== "assistant" || !Array.isArray(msg.tool_calls) || msg.tool_calls.length === 0)
+      continue;
 
     const respondedIds = new Set();
     let insertPosition = i + 1;
@@ -322,10 +329,7 @@ function countMessageChars(message) {
   if (!message || typeof message !== "object") return 0;
   if (typeof message.content === "string") return message.content.length;
   if (Array.isArray(message.content)) {
-    return message.content.reduce(
-      (total, block) => total + countContentBlockChars(block),
-      0
-    );
+    return message.content.reduce((total, block) => total + countContentBlockChars(block), 0);
   }
   return countValueChars(message.content);
 }
@@ -433,7 +437,8 @@ export async function streamOpenAIToClaudeSse(req, res, upstreamStream, modelNam
 
           const choice = chunk.choices?.[0];
           if (!choice) continue;
-          if (isNonEmptyString(choice.finish_reason)) stopReason = mapFinishReason(choice.finish_reason);
+          if (isNonEmptyString(choice.finish_reason))
+            stopReason = mapFinishReason(choice.finish_reason);
 
           const delta = choice.delta || {};
           if (typeof delta.content === "string" && delta.content.length > 0) {
@@ -540,5 +545,8 @@ export async function streamOpenAIToClaudeSse(req, res, upstreamStream, modelNam
 
   sendClaudeSseEvent(res, "message_stop", { type: "message_stop" });
   res.end();
-  logInfo("Stream", `${modelName} · ${stopReason} · in=${usage.input_tokens} out=${usage.output_tokens}`);
+  logInfo(
+    "Stream",
+    `${modelName} · ${stopReason} · in=${usage.input_tokens} out=${usage.output_tokens}`
+  );
 }

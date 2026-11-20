@@ -19,7 +19,8 @@ function sendResponsesEvent(res, state, eventName, payload) {
 // Ghi phản hồi lỗi theo định dạng chuẩn của Responses API
 export function sendResponsesError(res, status, parsed) {
   const message = parsed?.message || `HTTP ${status}`;
-  const retryable = parsed?.retryable === true ||
+  const retryable =
+    parsed?.retryable === true ||
     (parsed?.retryable !== false && [500, 502, 503, 504, 529].includes(status));
   res.setHeader("x-should-retry", retryable ? "true" : "false");
   if (parsed?.retryAfterMs > 0) {
@@ -37,7 +38,13 @@ export function sendResponsesError(res, status, parsed) {
 }
 
 // Chuyển luồng SSE chat completions của CodeBuddy sang sự kiện Responses API
-export async function streamOpenAIToResponsesSse(req, res, upstreamStream, modelName, requestInfo = {}) {
+export async function streamOpenAIToResponsesSse(
+  req,
+  res,
+  upstreamStream,
+  modelName,
+  requestInfo = {}
+) {
   res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
@@ -87,7 +94,10 @@ export async function streamOpenAIToResponsesSse(req, res, upstreamStream, model
     };
     const outputIndex = output.length;
     output.push(textItem);
-    sendResponsesEvent(res, state, "response.output_item.added", { output_index: outputIndex, item: textItem });
+    sendResponsesEvent(res, state, "response.output_item.added", {
+      output_index: outputIndex,
+      item: textItem
+    });
     sendResponsesEvent(res, state, "response.content_part.added", {
       item_id: textItem.id,
       output_index: outputIndex,
@@ -121,7 +131,10 @@ export async function streamOpenAIToResponsesSse(req, res, upstreamStream, model
       content: [{ type: "output_text", text: textContent, annotations: [] }]
     };
     output[outputIndex] = completed;
-    sendResponsesEvent(res, state, "response.output_item.done", { output_index: outputIndex, item: completed });
+    sendResponsesEvent(res, state, "response.output_item.done", {
+      output_index: outputIndex,
+      item: completed
+    });
     textItem = completed;
   };
 
@@ -172,9 +185,12 @@ export async function streamOpenAIToResponsesSse(req, res, upstreamStream, model
         }
 
         if (chunk.usage && typeof chunk.usage === "object") {
-          if (Number.isFinite(chunk.usage.prompt_tokens)) usage.prompt_tokens = chunk.usage.prompt_tokens;
-          if (Number.isFinite(chunk.usage.completion_tokens)) usage.completion_tokens = chunk.usage.completion_tokens;
-          if (Number.isFinite(chunk.usage.total_tokens)) usage.total_tokens = chunk.usage.total_tokens;
+          if (Number.isFinite(chunk.usage.prompt_tokens))
+            usage.prompt_tokens = chunk.usage.prompt_tokens;
+          if (Number.isFinite(chunk.usage.completion_tokens))
+            usage.completion_tokens = chunk.usage.completion_tokens;
+          if (Number.isFinite(chunk.usage.total_tokens))
+            usage.total_tokens = chunk.usage.total_tokens;
         }
 
         const choice = chunk.choices?.[0];
@@ -244,7 +260,10 @@ export async function streamOpenAIToResponsesSse(req, res, upstreamStream, model
       arguments: ""
     };
     output.push(item);
-    sendResponsesEvent(res, state, "response.output_item.added", { output_index: outputIndex, item });
+    sendResponsesEvent(res, state, "response.output_item.added", {
+      output_index: outputIndex,
+      item
+    });
     if (toolCall.arguments) {
       sendResponsesEvent(res, state, "response.function_call_arguments.delta", {
         item_id: item.id,
@@ -259,7 +278,10 @@ export async function streamOpenAIToResponsesSse(req, res, upstreamStream, model
     });
     const completed = { ...item, status: "completed", arguments: toolCall.arguments };
     output[outputIndex] = completed;
-    sendResponsesEvent(res, state, "response.output_item.done", { output_index: outputIndex, item: completed });
+    sendResponsesEvent(res, state, "response.output_item.done", {
+      output_index: outputIndex,
+      item: completed
+    });
   }
 
   if (output.length === 0) {
@@ -272,8 +294,14 @@ export async function streamOpenAIToResponsesSse(req, res, upstreamStream, model
       content: [{ type: "output_text", text: "", annotations: [] }]
     };
     output.push(empty);
-    sendResponsesEvent(res, state, "response.output_item.added", { output_index: outputIndex, item: empty });
-    sendResponsesEvent(res, state, "response.output_item.done", { output_index: outputIndex, item: empty });
+    sendResponsesEvent(res, state, "response.output_item.added", {
+      output_index: outputIndex,
+      item: empty
+    });
+    sendResponsesEvent(res, state, "response.output_item.done", {
+      output_index: outputIndex,
+      item: empty
+    });
   }
 
   const truncated = finishReason === "length";
@@ -289,5 +317,8 @@ export async function streamOpenAIToResponsesSse(req, res, upstreamStream, model
     })
   });
   res.end();
-  logInfo("Responses", `${modelName} · ${finishReason} · in=${usage.prompt_tokens} out=${usage.completion_tokens}`);
+  logInfo(
+    "Responses",
+    `${modelName} · ${finishReason} · in=${usage.prompt_tokens} out=${usage.completion_tokens}`
+  );
 }

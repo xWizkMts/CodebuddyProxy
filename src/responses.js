@@ -57,7 +57,10 @@ export function convertResponsesInput(input) {
         type: "function",
         function: {
           name: item.name || "",
-          arguments: typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments || {})
+          arguments:
+            typeof item.arguments === "string"
+              ? item.arguments
+              : JSON.stringify(item.arguments || {})
         }
       };
       const last = messages[messages.length - 1];
@@ -70,7 +73,8 @@ export function convertResponsesInput(input) {
     }
 
     if (item.type === "function_call_output") {
-      const output = typeof item.output === "string" ? item.output : JSON.stringify(item.output ?? "");
+      const output =
+        typeof item.output === "string" ? item.output : JSON.stringify(item.output ?? "");
       messages.push({ role: "tool", tool_call_id: item.call_id, content: output });
       continue;
     }
@@ -78,7 +82,10 @@ export function convertResponsesInput(input) {
     if (item.type === "reasoning") continue;
 
     if (item.role) {
-      messages.push({ role: item.role === "developer" ? "system" : item.role, content: convertInputContent(item.content) });
+      messages.push({
+        role: item.role === "developer" ? "system" : item.role,
+        content: convertInputContent(item.content)
+      });
     }
   }
   return messages;
@@ -174,7 +181,9 @@ export function convertResponsesUsage(usage) {
     input_tokens: inputTokens,
     input_tokens_details: { cached_tokens: usage?.prompt_tokens_details?.cached_tokens || 0 },
     output_tokens: outputTokens,
-    output_tokens_details: { reasoning_tokens: usage?.completion_tokens_details?.reasoning_tokens || 0 },
+    output_tokens_details: {
+      reasoning_tokens: usage?.completion_tokens_details?.reasoning_tokens || 0
+    },
     total_tokens: usage?.total_tokens ?? inputTokens + outputTokens
   };
 }
@@ -185,11 +194,12 @@ export function translateOpenAIToResponses(openAIJson, requestedModel, requestIn
   const message = choice.message || {};
   const output = [];
 
-  const text = typeof message.content === "string"
-    ? message.content
-    : Array.isArray(message.content)
-      ? message.content.map((part) => (part?.type === "text" ? part.text : "")).join("")
-      : "";
+  const text =
+    typeof message.content === "string"
+      ? message.content
+      : Array.isArray(message.content)
+        ? message.content.map((part) => (part?.type === "text" ? part.text : "")).join("")
+        : "";
 
   if (text) {
     output.push({
@@ -241,4 +251,3 @@ export function translateOpenAIToResponses(openAIJson, requestedModel, requestIn
     usage: convertResponsesUsage(openAIJson?.usage)
   };
 }
-

@@ -54,7 +54,12 @@ export async function fetchCodeBuddyUsage() {
     const data = json?.data?.Response?.Data || {};
     const accounts = Array.isArray(data.Accounts) ? data.Accounts : [];
     if (accounts.length === 0) {
-      return { success: true, plan: "CodeBuddy Free", quotas: [], message: "Không tìm thấy gói tài nguyên" };
+      return {
+        success: true,
+        plan: "CodeBuddy Free",
+        quotas: [],
+        message: "Không tìm thấy gói tài nguyên"
+      };
     }
 
     const REFILL_GAP_MS = 2 * 24 * 60 * 60 * 1000;
@@ -66,7 +71,10 @@ export async function fetchCodeBuddyUsage() {
 
     const quotas = accounts.map((acc, index) => {
       const refill = isRefill(acc);
-      const name = acc.PackageName || acc.SubProductName || (refill ? `Gói ${getCadenceLabel(acc)}` : `Gói quà tặng ${index + 1}`);
+      const name =
+        acc.PackageName ||
+        acc.SubProductName ||
+        (refill ? `Gói ${getCadenceLabel(acc)}` : `Gói quà tặng ${index + 1}`);
       const used = refill
         ? parseQuotaNumber(acc.CycleCapacityUsedPrecise, acc.CycleCapacityUsed)
         : parseQuotaNumber(acc.CapacityUsedPrecise, acc.CapacityUsed);
@@ -81,7 +89,9 @@ export async function fetchCodeBuddyUsage() {
         remaining: Math.max(0, total - used),
         percentage: total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0,
         resetAt: acc.CycleEndTime || null,
-        expiresAt: acc.DeductionEndTime ? new Date(Number(acc.DeductionEndTime)).toISOString() : null,
+        expiresAt: acc.DeductionEndTime
+          ? new Date(Number(acc.DeductionEndTime)).toISOString()
+          : null,
         recurring: refill
       };
     });

@@ -18,9 +18,7 @@ test("Chuyển đổi yêu cầu từ Claude sang OpenAI chuẩn xác", () => {
       { role: "assistant", content: "Chào bạn!" },
       {
         role: "user",
-        content: [
-          { type: "text", text: "Kiểm tra khối dữ liệu" }
-        ]
+        content: [{ type: "text", text: "Kiểm tra khối dữ liệu" }]
       }
     ],
     max_tokens: 1024,
@@ -263,10 +261,36 @@ test("Ước lượng token đầu vào từ nội dung Anthropic", () => {
 test("Chuyển luồng SSE OpenAI có tool_calls sang SSE Anthropic", async () => {
   const res = createMockResponse();
   const stream = createSseStream([
-    { id: "c1", choices: [{ index: 0, delta: { content: "Đang kiểm tra. " }, finish_reason: null }] },
-    { id: "c1", choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: "call_1", function: { name: "Read", arguments: "" } }] } }] },
-    { id: "c1", choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: "{\"file_path\":" } }] } }] },
-    { id: "c1", choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: "\"/tmp/x\"}" } }] } }] },
+    {
+      id: "c1",
+      choices: [{ index: 0, delta: { content: "Đang kiểm tra. " }, finish_reason: null }]
+    },
+    {
+      id: "c1",
+      choices: [
+        {
+          index: 0,
+          delta: {
+            tool_calls: [{ index: 0, id: "call_1", function: { name: "Read", arguments: "" } }]
+          }
+        }
+      ]
+    },
+    {
+      id: "c1",
+      choices: [
+        {
+          index: 0,
+          delta: { tool_calls: [{ index: 0, function: { arguments: '{"file_path":' } }] }
+        }
+      ]
+    },
+    {
+      id: "c1",
+      choices: [
+        { index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: '"/tmp/x"}' } }] } }
+      ]
+    },
     {
       id: "c1",
       choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
@@ -277,17 +301,23 @@ test("Chuyển luồng SSE OpenAI có tool_calls sang SSE Anthropic", async () =
   await streamOpenAIToClaudeSse({ on() {} }, res, stream, "claude-sonnet-4-5");
   const events = parseSseEvents(res.output());
 
-  const textStart = events.find((item) => item.event === "content_block_start" && item.data.content_block.type === "text");
+  const textStart = events.find(
+    (item) => item.event === "content_block_start" && item.data.content_block.type === "text"
+  );
   assert.ok(textStart);
   assert.strictEqual(textStart.data.index, 0);
 
-  const toolStart = events.find((item) => item.event === "content_block_start" && item.data.content_block.type === "tool_use");
+  const toolStart = events.find(
+    (item) => item.event === "content_block_start" && item.data.content_block.type === "tool_use"
+  );
   assert.ok(toolStart);
   assert.strictEqual(toolStart.data.index, 1);
   assert.strictEqual(toolStart.data.content_block.name, "Read");
 
-  const toolDelta = events.find((item) => item.event === "content_block_delta" && item.data.delta.type === "input_json_delta");
-  assert.strictEqual(toolDelta.data.delta.partial_json, "{\"file_path\":\"/tmp/x\"}");
+  const toolDelta = events.find(
+    (item) => item.event === "content_block_delta" && item.data.delta.type === "input_json_delta"
+  );
+  assert.strictEqual(toolDelta.data.delta.partial_json, '{"file_path":"/tmp/x"}');
 
   const messageDelta = events.find((item) => item.event === "message_delta");
   assert.strictEqual(messageDelta.data.delta.stop_reason, "tool_use");

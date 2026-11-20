@@ -18,12 +18,21 @@ function createCaptureResponse() {
     headers: {},
     writableEnded: false,
     destroyed: false,
-    setHeader(name, value) { this.headers[name] = value; },
+    setHeader(name, value) {
+      this.headers[name] = value;
+    },
     flushHeaders() {},
-    write(chunk) { chunks.push(chunk); return true; },
-    end() { this.writableEnded = true; },
+    write(chunk) {
+      chunks.push(chunk);
+      return true;
+    },
+    end() {
+      this.writableEnded = true;
+    },
     on() {},
-    get text() { return chunks.join(""); }
+    get text() {
+      return chunks.join("");
+    }
   };
 }
 
@@ -59,7 +68,9 @@ function parseEvents(text) {
 
 // Kiểm tra chuyển input dạng chuỗi và dạng mảng mục hội thoại
 test("Chuyển input của Responses API sang tin nhắn OpenAI", () => {
-  assert.deepStrictEqual(convertResponsesInput("Xin chào"), [{ role: "user", content: "Xin chào" }]);
+  assert.deepStrictEqual(convertResponsesInput("Xin chào"), [
+    { role: "user", content: "Xin chào" }
+  ]);
 
   const items = convertResponsesInput([
     { role: "user", content: [{ type: "input_text", text: "Đọc tệp" }] },
@@ -99,10 +110,10 @@ test("Chuyển công cụ và tool_choice của Responses sang OpenAI", () => {
 
   assert.strictEqual(convertResponsesToolChoice("auto"), "auto");
   assert.strictEqual(convertResponsesToolChoice({ type: "required" }), "required");
-  assert.deepStrictEqual(
-    convertResponsesToolChoice({ type: "function", name: "Read" }),
-    { type: "function", function: { name: "Read" } }
-  );
+  assert.deepStrictEqual(convertResponsesToolChoice({ type: "function", name: "Read" }), {
+    type: "function",
+    function: { name: "Read" }
+  });
   assert.strictEqual(convertResponsesToolChoice(undefined), undefined);
 });
 
@@ -137,20 +148,31 @@ test("Dịch yêu cầu Responses sang chat completions", () => {
 
 // Kiểm tra chuyển phản hồi OpenAI sang đối tượng response
 test("Chuyển phản hồi OpenAI sang đối tượng Responses", () => {
-  const result = translateOpenAIToResponses({
-    id: "chatcmpl-1",
-    created: 1700000000,
-    model: "glm-5.2",
-    choices: [{
-      finish_reason: "tool_calls",
-      message: {
-        role: "assistant",
-        content: "Đang đọc tệp",
-        tool_calls: [{ id: "call_1", type: "function", function: { name: "Read", arguments: '{"p":"/a"}' } }]
-      }
-    }],
-    usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
-  }, "glm-5.2");
+  const result = translateOpenAIToResponses(
+    {
+      id: "chatcmpl-1",
+      created: 1700000000,
+      model: "glm-5.2",
+      choices: [
+        {
+          finish_reason: "tool_calls",
+          message: {
+            role: "assistant",
+            content: "Đang đọc tệp",
+            tool_calls: [
+              {
+                id: "call_1",
+                type: "function",
+                function: { name: "Read", arguments: '{"p":"/a"}' }
+              }
+            ]
+          }
+        }
+      ],
+      usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
+    },
+    "glm-5.2"
+  );
 
   assert.strictEqual(result.object, "response");
   assert.strictEqual(result.status, "completed");
@@ -167,10 +189,13 @@ test("Chuyển phản hồi OpenAI sang đối tượng Responses", () => {
 
 // Kiểm tra phản hồi bị cắt do giới hạn token được đánh dấu incomplete
 test("Phản hồi chạm giới hạn token được đánh dấu incomplete", () => {
-  const result = translateOpenAIToResponses({
-    choices: [{ finish_reason: "length", message: { content: "một phần" } }],
-    usage: { prompt_tokens: 1, completion_tokens: 2 }
-  }, "glm-5.2");
+  const result = translateOpenAIToResponses(
+    {
+      choices: [{ finish_reason: "length", message: { content: "một phần" } }],
+      usage: { prompt_tokens: 1, completion_tokens: 2 }
+    },
+    "glm-5.2"
+  );
   assert.strictEqual(result.status, "incomplete");
   assert.strictEqual(result.incomplete_details.reason, "max_output_tokens");
 });
@@ -225,7 +250,9 @@ test("Luồng SSE Responses phát sự kiện văn bản đúng thứ tự", asy
     "response.completed"
   ]);
 
-  const deltas = events.filter((e) => e.event === "response.output_text.delta").map((e) => e.data.delta);
+  const deltas = events
+    .filter((e) => e.event === "response.output_text.delta")
+    .map((e) => e.data.delta);
   assert.deepStrictEqual(deltas, ["Xin ", "chào"]);
 
   const completed = events.at(-1).data.response;
@@ -235,7 +262,10 @@ test("Luồng SSE Responses phát sự kiện văn bản đúng thứ tự", asy
   assert.strictEqual(completed.usage.output_tokens, 2);
 
   const sequenceNumbers = events.map((e) => e.data.sequence_number);
-  assert.deepStrictEqual(sequenceNumbers, sequenceNumbers.map((_, i) => i + 1));
+  assert.deepStrictEqual(
+    sequenceNumbers,
+    sequenceNumbers.map((_, i) => i + 1)
+  );
 });
 
 // Kiểm tra luồng SSE phát sự kiện function_call khi mô hình gọi công cụ
@@ -264,9 +294,7 @@ test("Luồng SSE Responses phát sự kiện function_call", async () => {
 
 // Kiểm tra luồng SSE phát response.failed khi upstream báo mô hình bận
 test("Luồng SSE Responses phát response.failed khi mô hình bận", async () => {
-  const upstream = streamFrom([
-    'data: {"code":6021,"msg":"模型繁忙，请稍后重试"}\n\n'
-  ]);
+  const upstream = streamFrom(['data: {"code":6021,"msg":"模型繁忙，请稍后重试"}\n\n']);
   const res = createCaptureResponse();
 
   await streamOpenAIToResponsesSse({ on() {} }, res, upstream, "glm-5.2", {});

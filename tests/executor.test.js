@@ -72,15 +72,24 @@ test("Chuẩn hóa định dạng request cho CodeBuddy Global", () => {
 
 // Kiểm tra phân tích mã lỗi từ CodeBuddy
 test("Phân tích đúng các mã lỗi đặc thù của CodeBuddy", () => {
-  const rateLimitErr = parseCodeBuddyError(400, JSON.stringify({ code: 6004, msg: "超出频率限制" }));
+  const rateLimitErr = parseCodeBuddyError(
+    400,
+    JSON.stringify({ code: 6004, msg: "超出频率限制" })
+  );
   assert.strictEqual(rateLimitErr.status, 429);
   assert.strictEqual(rateLimitErr.retryable, false);
 
-  const convErr = parseCodeBuddyError(400, JSON.stringify({ code: 11128, msg: "conversation id missing" }));
+  const convErr = parseCodeBuddyError(
+    400,
+    JSON.stringify({ code: 11128, msg: "conversation id missing" })
+  );
   assert.strictEqual(convErr.status, 400);
   assert.ok(convErr.message.includes("11128"));
 
-  const restrictedErr = parseCodeBuddyError(403, JSON.stringify({ code: 11140, displayMsg: { en: "Your account has been restricted" } }));
+  const restrictedErr = parseCodeBuddyError(
+    403,
+    JSON.stringify({ code: 11140, displayMsg: { en: "Your account has been restricted" } })
+  );
   assert.strictEqual(restrictedErr.status, 403);
   assert.ok(restrictedErr.message.includes("11140"));
 });
@@ -94,7 +103,10 @@ test("Lỗi mô hình bận của CodeBuddy được quy về 529", () => {
     assert.strictEqual(parsed.code, code);
   }
 
-  const byText = parseCodeBuddyError(400, JSON.stringify({ code: 11101, msg: "The model is busy, please retry later" }));
+  const byText = parseCodeBuddyError(
+    400,
+    JSON.stringify({ code: 11101, msg: "The model is busy, please retry later" })
+  );
   assert.strictEqual(byText.status, 529);
   assert.strictEqual(byText.retryable, true);
 
@@ -105,10 +117,13 @@ test("Lỗi mô hình bận của CodeBuddy được quy về 529", () => {
 
 // Kiểm tra lỗi 6004 trích xuất thời điểm đặt lại hạn mức
 test("Lỗi 6004 trích xuất thời điểm đặt lại hạn mức", () => {
-  const parsed = parseCodeBuddyError(400, JSON.stringify({
-    code: 6004,
-    msg: "超出频率限制，请于 2026-10-26 14:30:00 UTC+8 后再试"
-  }));
+  const parsed = parseCodeBuddyError(
+    400,
+    JSON.stringify({
+      code: 6004,
+      msg: "超出频率限制，请于 2026-10-26 14:30:00 UTC+8 后再试"
+    })
+  );
   assert.strictEqual(parsed.status, 429);
   assert.strictEqual(parsed.retryable, false);
   assert.strictEqual(parsed.resetsAtMs, Date.parse("2026-10-26T14:30:00+08:00"));
@@ -158,7 +173,11 @@ test("Tổng hợp luồng ném lỗi khi gặp khung báo bận", async () => {
   );
 });
 
-import { resolveUpstreamModel, normalizeFinishReason, normalizeSseDataLine } from "../src/executor.js";
+import {
+  resolveUpstreamModel,
+  normalizeFinishReason,
+  normalizeSseDataLine
+} from "../src/executor.js";
 
 // Tạo luồng SSE giả từ các gói dữ liệu OpenAI
 function createStreamFromChunks(chunks) {
@@ -184,80 +203,128 @@ test("Chuẩn hóa finish_reason rỗng hoặc không hợp lệ về stop", asy
   assert.strictEqual(normalizeFinishReason("tool_calls"), "tool_calls");
   assert.strictEqual(normalizeFinishReason("stop"), "stop");
 
-  const out = await aggregateSseStream(createStreamFromChunks([
-    { id: "c1", choices: [{ index: 0, delta: { content: "Chào" }, finish_reason: "" }] },
-    { id: "c1", choices: [{ index: 0, delta: { content: " bạn" }, finish_reason: " " }] }
-  ]), "grok-4");
+  const out = await aggregateSseStream(
+    createStreamFromChunks([
+      { id: "c1", choices: [{ index: 0, delta: { content: "Chào" }, finish_reason: "" }] },
+      { id: "c1", choices: [{ index: 0, delta: { content: " bạn" }, finish_reason: " " }] }
+    ]),
+    "grok-4"
+  );
   assert.strictEqual(out.choices[0].finish_reason, "stop");
 
-  const invalid = await aggregateSseStream(createStreamFromChunks([
-    { id: "c2", choices: [{ index: 0, delta: { content: "x" }, finish_reason: "end_turn" }] }
-  ]), "grok-4");
+  const invalid = await aggregateSseStream(
+    createStreamFromChunks([
+      { id: "c2", choices: [{ index: 0, delta: { content: "x" }, finish_reason: "end_turn" }] }
+    ]),
+    "grok-4"
+  );
   assert.strictEqual(invalid.choices[0].finish_reason, "stop");
 
-  const tool = await aggregateSseStream(createStreamFromChunks([
-    { id: "c3", choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] }
-  ]), "grok-4");
+  const tool = await aggregateSseStream(
+    createStreamFromChunks([
+      { id: "c3", choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] }
+    ]),
+    "grok-4"
+  );
   assert.strictEqual(tool.choices[0].finish_reason, "tool_calls");
 });
 
 // Kiểm tra khung SSE stream được chuẩn hóa finish_reason rỗng thành null
 test("Chuẩn hóa finish_reason trong khung SSE stream", () => {
-  const empty = normalizeSseDataLine(JSON.stringify({ choices: [{ index: 0, delta: { content: "x" }, finish_reason: "" }] }));
+  const empty = normalizeSseDataLine(
+    JSON.stringify({ choices: [{ index: 0, delta: { content: "x" }, finish_reason: "" }] })
+  );
   assert.strictEqual(JSON.parse(empty).choices[0].finish_reason, null);
 
-  const blank = normalizeSseDataLine(JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: " " }] }));
+  const blank = normalizeSseDataLine(
+    JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: " " }] })
+  );
   assert.strictEqual(JSON.parse(blank).choices[0].finish_reason, null);
 
-  const invalid = normalizeSseDataLine(JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "end_turn" }] }));
+  const invalid = normalizeSseDataLine(
+    JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "end_turn" }] })
+  );
   assert.strictEqual(JSON.parse(invalid).choices[0].finish_reason, "stop");
 
-  const keep = normalizeSseDataLine(JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] }));
+  const keep = normalizeSseDataLine(
+    JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] })
+  );
   assert.strictEqual(keep, null);
 
-  assert.strictEqual(normalizeSseDataLine(JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: null }] })), null);
+  assert.strictEqual(
+    normalizeSseDataLine(
+      JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: null }] })
+    ),
+    null
+  );
   assert.strictEqual(normalizeSseDataLine(JSON.stringify({ usage: { prompt_tokens: 1 } })), null);
   assert.strictEqual(normalizeSseDataLine("{bad json"), null);
 });
 
 // Kiểm tra dọn tool_calls rỗng và trường phụ không chuẩn trong khung SSE
 test("Dọn tool_calls rỗng và trường phụ trong khung SSE", () => {
-  const empty = normalizeSseDataLine(JSON.stringify({
-    choices: [{
-      index: 0,
-      delta: { role: "assistant", content: "", reasoning_content: "", function_call: { name: "", arguments: "" }, refusal: "", tool_calls: [], extra_fields: null },
-      finish_reason: null
-    }]
-  }));
+  const empty = normalizeSseDataLine(
+    JSON.stringify({
+      choices: [
+        {
+          index: 0,
+          delta: {
+            role: "assistant",
+            content: "",
+            reasoning_content: "",
+            function_call: { name: "", arguments: "" },
+            refusal: "",
+            tool_calls: [],
+            extra_fields: null
+          },
+          finish_reason: null
+        }
+      ]
+    })
+  );
   const emptyDelta = JSON.parse(empty).choices[0].delta;
   assert.strictEqual(emptyDelta.tool_calls, undefined);
   assert.strictEqual(emptyDelta.refusal, undefined);
   assert.strictEqual(emptyDelta.extra_fields, undefined);
   assert.strictEqual(emptyDelta.role, "assistant");
 
-  const noIndex = normalizeSseDataLine(JSON.stringify({
-    choices: [{
-      index: 0,
-      delta: { tool_calls: [{ id: "call_1", type: "function", function: { name: "Read", arguments: "{}" } }] },
-      finish_reason: null
-    }]
-  }));
+  const noIndex = normalizeSseDataLine(
+    JSON.stringify({
+      choices: [
+        {
+          index: 0,
+          delta: {
+            tool_calls: [
+              { id: "call_1", type: "function", function: { name: "Read", arguments: "{}" } }
+            ]
+          },
+          finish_reason: null
+        }
+      ]
+    })
+  );
   assert.strictEqual(JSON.parse(noIndex).choices[0].delta.tool_calls[0].index, 0);
 
-  const emptyName = normalizeSseDataLine(JSON.stringify({
-    choices: [{
-      index: 0,
-      delta: { tool_calls: [{ index: 0, function: { name: "", arguments: "{\"" } }] },
-      finish_reason: null
-    }]
-  }));
+  const emptyName = normalizeSseDataLine(
+    JSON.stringify({
+      choices: [
+        {
+          index: 0,
+          delta: { tool_calls: [{ index: 0, function: { name: "", arguments: '{"' } }] },
+          finish_reason: null
+        }
+      ]
+    })
+  );
   const cleanedCall = JSON.parse(emptyName).choices[0].delta.tool_calls[0];
   assert.strictEqual(cleanedCall.function.name, undefined);
-  assert.strictEqual(cleanedCall.function.arguments, "{\"");
+  assert.strictEqual(cleanedCall.function.arguments, '{"');
 
-  const final = normalizeSseDataLine(JSON.stringify({
-    choices: [{ index: 0, delta: { tool_calls: [] }, finish_reason: "tool_calls" }]
-  }));
+  const final = normalizeSseDataLine(
+    JSON.stringify({
+      choices: [{ index: 0, delta: { tool_calls: [] }, finish_reason: "tool_calls" }]
+    })
+  );
   assert.strictEqual(JSON.parse(final).choices[0].finish_reason, "tool_calls");
   assert.strictEqual(JSON.parse(final).choices[0].delta.tool_calls, undefined);
 });
@@ -272,7 +339,10 @@ test("Quy đổi tool_choice dạng đối tượng về chuỗi CodeBuddy chấ
   assert.strictEqual(normalizeToolChoice({ type: "none" }), "none");
   assert.strictEqual(normalizeToolChoice({ type: "any" }), "required");
   assert.strictEqual(normalizeToolChoice({ type: "tool", name: "Read" }), "required");
-  assert.strictEqual(normalizeToolChoice({ type: "function", function: { name: "Read" } }), "required");
+  assert.strictEqual(
+    normalizeToolChoice({ type: "function", function: { name: "Read" } }),
+    "required"
+  );
   assert.strictEqual(normalizeToolChoice(undefined), null);
   assert.strictEqual(normalizeToolChoice(null), null);
   assert.strictEqual(normalizeToolChoice("không-hợp-lệ"), null);
