@@ -48,7 +48,7 @@ export function HistoryView() {
             </p>
           </div>
         ) : (
-          <div style="overflow-x: auto">
+          <div class="history-table__scroll">
             <table class="history-table">
               <caption class="visually-hidden">Danh sách yêu cầu chat gần đây</caption>
               <thead>
@@ -63,13 +63,19 @@ export function HistoryView() {
               <tbody>
                 {history.map((entry, index) => (
                   <tr key={`${entry.time}-${index}`}>
-                    <td class="history-table__time">{entry.time}</td>
-                    <td>
+                    <td class="history-table__time" data-label="Thời gian">
+                      {entry.time}
+                    </td>
+                    <td data-label="Mô hình">
                       <code>{entry.model}</code>
                     </td>
-                    <td class="history-table__prompt">{entry.prompt}</td>
-                    <td class="history-table__latency">{entry.latency}</td>
-                    <td>
+                    <td class="history-table__prompt" data-label="Yêu cầu">
+                      {entry.prompt}
+                    </td>
+                    <td class="history-table__latency" data-label="Độ trễ">
+                      {entry.latency}
+                    </td>
+                    <td data-label="Trạng thái">
                       <span class={`chip ${entry.ok ? "chip--success" : "chip--error"}`}>
                         <span class="status-dot" aria-hidden="true" />
                         {entry.status}

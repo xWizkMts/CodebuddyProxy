@@ -172,6 +172,10 @@
 }
 
 /* Bảng lịch sử yêu cầu */
+.history-table__scroll {
+  overflow-x: auto;
+}
+
 .history-table {
   width: 100%;
   border-collapse: collapse;
@@ -215,4 +219,63 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Màn hẹp: mỗi bản ghi thành một khối nhãn - giá trị, tránh cuộn ngang */
+@media (max-width: 599px) {
+  .history-table__scroll {
+    overflow-x: visible;
+  }
+
+  .history-table thead {
+    display: none;
+  }
+
+  .history-table,
+  .history-table tbody,
+  .history-table tr,
+  .history-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .history-table tr {
+    padding: var(--md-space-2) 0;
+    border-bottom: 1px solid var(--md-outline-variant);
+  }
+
+  .history-table tr:last-child {
+    border-bottom: none;
+  }
+
+  .history-table tbody tr:hover {
+    background: none;
+  }
+
+  .history-table td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--md-space-4);
+    padding: 6px 0;
+    border-bottom: none;
+    text-align: right;
+  }
+
+  .history-table td::before {
+    content: attr(data-label);
+    flex: none;
+    font-size: var(--md-typescale-label-medium-size);
+    font-weight: 500;
+    color: var(--md-on-surface-variant);
+    text-align: left;
+  }
+
+  .history-table__prompt {
+    min-width: 0;
+    max-width: none;
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
