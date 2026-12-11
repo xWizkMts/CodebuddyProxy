@@ -48,7 +48,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Wizk-Modz/CodebuddyProxy.git"
+    "url": "git+https://github.com/xWizkMts/CodebuddyProxy.git"
   },
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
